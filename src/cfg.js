@@ -1,6 +1,6 @@
 // ===== 學院設定檔：單位資訊、比例、比重、固定文字、表單範本與校徽 =====
 // 這些內容不在程式裡。由負責人在校內傳給組員匯入一次，程式更新時不受影響。
-const ENGINE=1; // 新開的班使用哪一版計算規則
+const ENGINE=2; // 新開的班使用哪一版計算規則
 const CFGF='_學院設定檔.json', CFGK='學院設定檔';
 let CFG=null;
 // 欄位：[代號, 名稱, 型別]；型別 n 數字、t 單行、a 多行；最後一欄 1 表示可以留空
@@ -12,12 +12,14 @@ const CFG_FIELDS=[
  ['hours','現場收件時間','a'],['links','網站連結','a'],['businessDesc','業務費說明','a'],['refund','退費標準','a'],['refundNotes','退費注意事項','a'],['returneeCond','舊生優惠的預設條件','t',1],['formNotes','報名表備註欄預設選項（一行一項）','a',1],['holidays','校內另外停課的日期（一行一天，例如 2027-03-15 校慶）','a',1]
 ];
 const RATIO=['nhiRate','unitPct','fundPct','workAdminPct','leftPct','execMonths','closeMonths']; // 每一班會記住這幾項
-// 固定文字：[代號, 用在哪裡, 可用的 {變數}]
+// 固定文字：[代號, 用在哪裡, 可用的 {變數}, 預設文字]。有預設文字的項目，設定檔沒寫也能使用
 const CFG_TEXTS=[
  ['plan.note','課程規劃表：下方附註'],['budget.note','經費表：備註'],['budget.print','經費表：印刷費說明'],['budget.plan','經費表：開班規劃費說明','amt'],['budget.admin','經費表：工作酬勞費行政支援','pct amt'],['budget.host','經費表：工作酬勞費主辦單位','pct amt'],['budget.unit','經費表：開班單位費用用途'],['budget.split','經費表：系所拆帳後本院部分','income pct amt'],['budget.fund','經費表：校務基金用途'],
  ['brochure.signup','招生簡章：報名方式','office hours school address unitName group owner'],['brochure.rules','招生簡章：課程注意事項','actual min'],
  ['form.sources','報名表：得知課程的管道'],['form.declare','報名表：資料不實聲明'],['form.consent','報名表：個人資料同意'],['form.refund','報名表：退費欄','law'],
  ['notice.onsite','報名須知：現場報名','office hours'],['notice.mail','報名須知：通信報名','address unitName title'],['notice.online','報名須知：線上報名'],['notice.pay','報名須知：繳費方式'],['notice.form','報名須知：報名表填寫'],['notice.attend','報名須知：簽到與缺課'],['notice.min','報名須知：未達開班人數','min'],['notice.storm','報名須知：天災停課'],
+ ['lead.title','開班送審書（給組長與院長）：標題','title','{title} 開班送審書'],['lead.ask','開班送審書：說明','title','擬辦理「{title}」，檢附課程規劃、預估經費與教師簡歷，敬請審議。同意後提送推廣教育審查小組審議。'],
+ ['online.title','線上審議資料：標題','name','{name} 開班計畫 線上審議資料'],['online.intro','線上審議資料：課程說明','ym name purpose','擬於 {ym}開設「{name}」。{purpose}'],['online.ask','線上審議資料：徵詢意見','','本案採線上審議方式進行，敬請審議。'],['proposal.online','開班簽呈：審議結果與附件（線上審議時）','date','推廣教育審查小組已於 {date}以線上審議方式通過本課程，附件依序為預估經費表（一）、線上審議通過紀錄（二）、招生簡章（三）。'],
  ['rule5','審查小組規定引文（審議單、審議紀錄、開班簽呈共用）'],['review.title','書面審議單：標題','name'],['review.unit','書面審議單：提案單位'],['review.case','書面審議單：案由','ym name'],['review.basis','書面審議單、審議紀錄：依據','law rule'],['review.intro','書面審議單：課程說明','ym name purpose'],['review.ask','書面審議單：徵詢意見'],['review.back','書面審議單：擲回說明','due group owner ext'],
  ['record.title','審議紀錄：標題'],['record.case','審議紀錄：案由','ym name'],['record.s1','審議紀錄：說明一'],['record.s2','審議紀錄：說明二','ym name'],['record.s4','審議紀錄：說明四','due'],
  ['memo.from','簽呈共用：發文單位','group'],['memo.cc','簽呈共用：會辦單位'],
@@ -29,13 +31,14 @@ const CFG_TEXTS=[
 // 表單範本：[代號, 名稱, 範本裡必須有的 {{欄位}}]
 const CFG_TPL=[['room','借用教室申請表','unit owner ext activity from to'],['sign','簽到表','title topic date no sid name rh'],['eval','工作酬勞費績效評定表','case period unit name code total amt'],['sum','行政人員績效評核總表','case period unit total due contact name code amt'],['cert','研習證明書','certno sid name body date'],['seal','用印申請表','docname n purpose range unit ext date']];
 const txLabel=k=>(CFG_TEXTS.find(x=>x[0]===k)||[k,k])[1];
-const TX=(k,v={})=>{ const t=CFG&&CFG.texts[k]; return t==null?`【學院設定檔缺少「${txLabel(k)}」】`:t.replace(/\{(\w+)\}/g,(q,n)=>v[n]==null?q:String(v[n])); };
+const txDef=k=>(CFG_TEXTS.find(x=>x[0]===k)||[])[3];
+const TX=(k,v={})=>{ const t=(CFG&&CFG.texts[k])??txDef(k); return t==null?`【學院設定檔缺少「${txLabel(k)}」】`:t.replace(/\{(\w+)\}/g,(q,n)=>v[n]==null?q:String(v[n])); };
 function cfgMissing(o){ // 內容不齊時回傳缺少的項目
   if(!o||o.kind!==CFGK) return ['這不是學院設定檔']; const m=[], S=o.settings||{}, X0=o.texts||{}, P0=o.templates||{};
   if(!(+o.version>=1)) m.push('版次');
   CFG_FIELDS.forEach(([k,l,t,z])=>{ if(z) return; const v=S[k]; if(v==null||v===''||(t==='n'&&!Number.isFinite(+v))) m.push(l); });
   if(S.certFormat&&!S.certFormat.includes('{no}')) m.push('證書字號格式裡的 {no}'); if(!Array.isArray(S.people)||!S.people.length) m.push('工作酬勞費職務比重');
-  CFG_TEXTS.forEach(([k,l])=>{ if(typeof X0[k]!=='string') m.push(l); }); CFG_TPL.forEach(([k,l])=>{ if(!P0[k]) m.push(l+'範本'); }); return m;
+  CFG_TEXTS.forEach(([k,l,,d])=>{ if(d==null&&typeof X0[k]!=='string') m.push(l); }); CFG_TPL.forEach(([k,l])=>{ if(!P0[k]) m.push(l+'範本'); }); return m;
 }
 async function tplMissing(k,b){ // 檢查 Word 範本是否保留必要欄位
   let s=''; try{ s=dec((await unzip(b64(b))).find(x=>x.name==='word/document.xml').data); }catch(e){ return ['不是有效的 .docx 檔']; }
@@ -63,7 +66,7 @@ async function importCfg(){ const f=await pickFile('.json'); if(!f) return; let 
 
 // ---- 負責人：修改後另存新版 ----
 const toB64=u8=>{ let s=''; for(let i=0;i<u8.length;i+=8192) s+=String.fromCharCode(...u8.subarray(i,i+8192)); return btoa(s); };
-function cfgEditor(){ const o=JSON.parse(JSON.stringify(CFG)); const S=o.settings;
+function cfgEditor(){ const o=JSON.parse(JSON.stringify(CFG)); const S=o.settings; CFG_TEXTS.forEach(([k,,,d])=>{ if(o.texts[k]==null) o.texts[k]=d||''; }); // 新增的固定文字先帶入預設內容
   const fld=([k,l,t])=>`<label class="f"><span>${esc(l)}</span>${t==='a'?`<textarea data-cs="${k}" rows="${Math.min(7,String(S[k]??'').split('\n').length+1)}">${esc(S[k])}</textarea>`:`<input ${t==='n'?'type="number" step="any"':''} data-cs="${k}" value="${esc(S[k])}">`}</label>`;
   const ppl=()=>`<table class="t"><tr><th>單位別</th><th>單位</th><th>職稱</th><th>分配比重</th><th></th></tr>${S.people.map((p,i)=>`<tr><td><select data-cp="${i}.group">${['行政支援','主辦'].map(g=>`<option ${p.group===g?'selected':''}>${g}</option>`).join('')}</select></td><td><input data-cp="${i}.unit" value="${esc(p.unit)}" aria-label="單位"></td><td><input data-cp="${i}.title" value="${esc(p.title)}" aria-label="職稱"></td><td class="w8"><input type="number" data-cp="${i}.weight" value="${esc(p.weight)}" aria-label="比重"></td><td><button class="x" data-cd="${i}" aria-label="刪除">✕</button></td></tr>`).join('')}</table>`;
   modal(`<h2>修改學院設定檔</h2><p class="mut">改完會另存成第 ${+o.version+1} 版的檔案，請在校內傳給組員匯入。這個檔案含校內表單與規定，請勿放到 GitHub 或公開網站。</p>

@@ -63,6 +63,9 @@ const closeDue = (c,S) => { const l=span(c,S).last; return l?addMonths(l,+S.clos
 const ACTIVE = s => s.status==='已繳費';
 const paidEver = s => s.status==='已繳費'||s.status==='退費';
 const feeOf = (c,s) => (c.fees||[]).find(f=>f.name===s.fee);
+const isQ = v => /確認中/.test(String(v??'')); // 資料還在查證：欄位填「確認中」就先不檢查，發證書與結案前再提醒
+const QF = [['name','姓名'],['idno','身分證字號'],['sex','性別'],['birth','出生日期'],['phone','電話'],['email','電子郵件'],['zip','郵遞區號'],['addr','通訊地址'],['org','服務單位'],['refundAcc','退費帳號']];
+const pendQ = s => QF.filter(([k])=>isQ(s[k])).map(x=>x[1]);
 const MALE = {'1':'男','2':'女','8':'男','9':'女'};
 function checkId(v){ // 身分證／新式居留證檢查碼
   v=String(v||'').trim().toUpperCase(); if(!/^[A-Z][1289]\d{8}$/.test(v)) return /^[A-Z][A-D]\d{8}$/.test(v)?true:false;
@@ -80,29 +83,39 @@ function findZip(addr){
 }
 function splitAddr(addr,zip){ let a=String(addr||'').trim(), z=String(zip||'').trim(); const m=a.match(/^(\d{3}(?:\d{2,3})?)\s*/); if(m){ if(!z) z=m[1]; a=a.slice(m[0].length); } return {zip:z, addr:a}; }
 function studentIssues(c,S,s,all){
-  const E=[],W=[]; const who=s.name||s.sid||'（未填姓名）';
+  const E=[],W=[],F={},ask=[]; const who=s.name||s.sid||'（未填姓名）'; const bad=(k,m)=>{ E.push(m); F[m]=k; }; // F：這項錯誤可以在哪個欄位標「確認中」；ask：完成前要人確認的繳費金額
   if(!String(s.name||'').trim()) E.push('未填姓名');
-  if(s.status==='取消'||s.status==='報名') return {E,W,who};
+  if(s.status==='取消'||s.status==='報名') return {E,W,F,ask,who};
+  const q=pendQ(s); if(q.length) W.push(`${q.join('、')}確認中`);
   if(s.sid&&all.filter(x=>x.sid===s.sid).length>1) E.push(`學號 ${s.sid} 重複`);
-  if(s.idno){ if(!checkId(s.idno)) E.push(`身分證字號 ${s.idno} 檢查碼不符，可能打錯`); else { const g=MALE[s.idno[1]]; if(g&&s.sex&&g!==s.sex) E.push(`身分證字號顯示為${g}，性別卻填${s.sex}`); } if(all.filter(x=>x.idno===s.idno&&x.status!=='取消').length>1) E.push('身分證字號與另一位學員重複'); }
+  if(isQ(s.idno)){ /* 確認中，先不檢查 */ }
+  else if(s.idno){ if(!checkId(s.idno)) bad('idno',`身分證字號 ${s.idno} 檢查碼不符，可能打錯`); else { const g=MALE[s.idno[1]]; if(g&&s.sex&&!isQ(s.sex)&&g!==s.sex) bad('idno',`身分證字號顯示為${g}，性別卻填${s.sex}`); } if(all.filter(x=>x.idno===s.idno&&x.status!=='取消').length>1) bad('idno','身分證字號與另一位學員重複'); }
   else W.push('未填身分證字號');
-  if(s.birth){ const b=pd(s.birth); if(!b||b>today()||today()-b>110*365*864e5) E.push('出生日期不合理'); }
-  if(s.phone&&!/^0\d{8,9}$/.test(String(s.phone).replace(/[-\s()]/g,''))) W.push(`電話 ${s.phone} 格式可疑`);
-  if(s.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.email)) W.push('電子郵件格式不對');
-  if(!s.addr) W.push('未填通訊地址（寄證明書用）'); else { const z=findZip(s.addr); if(s.zip&&z&&!String(s.zip).startsWith(z)) E.push(`郵遞區號 ${s.zip} 與地址不符，應為 ${z}`); if(!s.zip&&!z) W.push('查不到郵遞區號，請確認地址縣市與鄉鎮'); }
-  const f=feeOf(c,s);
-  if(!f) E.push('未選收費級距'); else {
-    if(+s.amount!==+f.price) E.push(`實繳 ${nf(s.amount)} 元與「${f.name}」${nf(f.price)} 元不同`);
-    if(f.until&&s.payDate&&s.payDate>f.until) E.push(`${roc(pd(s.payDate))} 繳費，已超過「${f.name}」截止日 ${roc(pd(f.until))}`);
-  }
-  if(!s.payDate) W.push('未填繳費日期');
+  if(s.birth&&!isQ(s.birth)){ const b=pd(s.birth); if(!b||b>today()||today()-b>110*365*864e5) bad('birth','出生日期不合理'); }
+  if(s.phone&&!isQ(s.phone)&&!/^0\d{8,9}$/.test(String(s.phone).replace(/[-\s()]/g,''))) W.push(`電話 ${s.phone} 格式可疑`);
+  if(s.email&&!isQ(s.email)&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.email)) W.push('電子郵件格式不對');
+  if(!s.addr) W.push('未填通訊地址（寄證明書用）'); else if(!isQ(s.addr)){ const z=findZip(s.addr); if(s.zip&&!isQ(s.zip)&&z&&!String(s.zip).startsWith(z)) bad('zip',`郵遞區號 ${s.zip} 與地址不符，應為 ${z}`); if(!s.zip&&!z) W.push('查不到郵遞區號，請確認地址縣市與鄉鎮'); }
+  feeCheck(c,s,E,W,ask);
   if(s.status==='退費'){
     if(!pd(s.refundDate)) E.push('未填退費申請日'); else {
       const r=refundRule(c,S,s.refundDate); if(s.refundPct!==''&&s.refundPct!=null&&r&&+s.refundPct!==r.pct){ if(!s.refundWhy) E.push(`退費比例 ${s.refundPct}% 與規定不同（${r.why}），請填原因`); else W.push(`退費比例 ${s.refundPct}% 與規定不同：${s.refundWhy}`); }
       if(r&&r.warn) W.push(r.warn); if(s.payDate&&s.refundDate<s.payDate) E.push('退費日早於繳費日'); }
     if(!s.refundAcc) W.push('未填退費帳號');
   }
-  return {E,W,who};
+  return {E,W,F,ask,who};
+}
+// 核對繳費日期與金額：這一天能用哪些級距、實收是不是那個價格
+function feeCheck(c,s,E,W,ask){
+  const f=feeOf(c,s), d=pd(s.payDate), amt=+s.amount||0, m=x=>`「${x.name}」${nf(x.price)} 元`, late=x=>!!(pd(x.until)&&d&&s.payDate>x.until);
+  if(!d) (c.fees.some(x=>pd(x.until))?E:W).push('未填繳費日期，無法核對優惠期限');
+  if(!f) return E.push('未選收費級距');
+  if(late(f)){ const g=c.fees.find(x=>!pd(x.until)&&!x.cond&&+x.price>0)||c.fees.find(x=>!pd(x.until)&&+x.price>0), k=g?+g.price-amt:0;
+    E.push(`${roc(d)} 繳費，已超過「${f.name}」截止日 ${roc(pd(f.until))}${g?`，應收${m(g)}（實收 ${nf(amt)} 元${k>0?`，少收 ${nf(k)} 元`:k<0?`，多收 ${nf(-k)} 元`:'，請改選級距'}）`:''}`); }
+  else if(amt!==+f.price){ const g=c.fees.find(x=>x!==f&&+x.price===amt&&amt>0);
+    E.push(g?`實繳 ${nf(amt)} 元是「${g.name}」的價格，收費級距卻選${m(f)}${late(g)?`；而且 ${roc(d)} 繳費已超過「${g.name}」截止日 ${roc(pd(g.until))}`:''}`:`實繳 ${nf(amt)} 元與${m(f)}不同`); }
+  else if(d){ const g=c.fees.filter(x=>x!==f&&pd(x.until)&&!late(x)&&!x.cond&&+x.price>0&&+x.price<+f.price).sort((a,b)=>a.price-b.price)[0];
+    if(g){ const t=`${roc(d)} 繳費還在「${g.name}」期限內（到 ${roc(pd(g.until))}），優惠價 ${nf(g.price)} 元，實收 ${nf(amt)} 元，請確認是否多收`; W.push(t); ask.push(t); } }
+  if(d&&pd(c.deadline)&&s.payDate>c.deadline) W.push(`${roc(d)} 繳費，晚於報名截止日 ${roc(pd(c.deadline))}`);
 }
 const absentHours = (c,S,s) => mySessions(c,S,s).filter(x=>(s.absent||[]).includes(x.id)).reduce((t,x)=>t+x.hours,0);
 
@@ -154,16 +167,19 @@ function validate(course, settings, early=true){
   if(b.business<0) err(`業務費為負數（${nf(b.business)} 元），收入不足以支應支出`);
   const min=+course.minStudents; if(!min) warn('未填最低開班人數'); else { const lo=calcBudget(course,settings,min); if(lo.business<0) warn(`以最低開班人數 ${min} 人、最低優惠價計算，業務費為 ${nf(lo.business)} 元（不足），開班門檻可能偏低`); }
   ((course.opts||{}).custom||[]).forEach(x=>{ if(x.name&&!(+x.amount)) warn(`選用項目「${x.name}」金額為 0`); if(!x.name&&+x.amount) err('有選用項目未填名稱'); });
-  if(course.opts&&course.opts.split&&course.opts.split.on&&!course.dept) err('勾選系所拆帳，但未填開設系所');
+  const o=course.opts||{}; if(o.split&&o.split.on&&!course.dept) err('勾選系所拆帳，但未填開設系所');
+  if(o.split&&o.split.on){ const u=b.get('unit'); if(u.dept>u.amount) err(`拆給開設系所 ${nf(u.dept)} 元，超過開班單位費用 ${nf(u.amount)} 元`); if(u.dept===0) err(`開設系所的分配${o.split.mode==='fixed'?'金額':'比例'}未填`); }
+  if(o.plan&&o.plan.on&&eng(settings)!==ENGINES[1]&&!(+(o.plan.mode==='pct'?o.plan.pct:o.plan.amt)>0)) err(`開班規劃費的${o.plan.mode==='pct'?'比例':'金額'}未填`);
   return {errors:E, warns:W, budget:b};
 }
 
 // ---- 班級資料模型 ----
 function blankClass(me={},S=sysS()){ const y=today().getUTCFullYear()-1911+(today().getUTCMonth()>=9?1:0); return norm({id:'k'+Date.now()+Math.random().toString(36).slice(2,6), month:'', name:'', owner:me.owner||'', ext:me.ext||'', year:y, location:S.location||'', review:{members:+S.reviewers||''}},S); }
-const FMT=2; // 班級資料的格式版本
+const FMT=3; // 班級資料的格式版本（3：加入組長與院長審議、教師簡歷、規劃費與系所分配的計算方式）
 const sysS=()=>typeof APP==='undefined'?DEFAULT_SETTINGS:APP.S;
 function norm(c,S=sysS()){
   const d=(k,v)=>{ if(c[k]==null) c[k]=v; };
+  if((+c.v||1)<3&&c.steps&&c.steps.review&&c.steps.review.done) c.noLead=true; // 舊資料已經送過審查小組，不追溯新增的組長與院長審議
   c.kind='企推班務資料'; c.v=FMT;
   ['name','owner','ext','dept','location','room','target','purpose','deadline','material','notes','execStart','execEnd','planCode','lectureBatches','opened','slotMode'].forEach(k=>d(k,''));
   d('minStudents',+S.minStudents||''); d('formNotes',S.formNotes||''); d('certHours','total');
@@ -174,7 +190,9 @@ function norm(c,S=sysS()){
   delete c.topics; delete c.sample; delete c.template;
   if(!c.fees||!c.fees.length) c.fees=[{name:'學費', price:0, qty:0, cond:'', until:''},{name:'早鳥優惠', price:0, qty:0, cond:'', until:''},{name:'舊生優惠', price:0, qty:0, cond:S.returneeCond||'', until:''}];
   if(!c.teachers||!c.teachers.length) c.teachers=[{name:'', title:'老師', rate:+S.teacherRate||'', hours:36, bio:''}];
-  c.opts=c.opts||{}; const o=c.opts; o.work={on:false,mode:'pct',pct:+S.workPct||0,amt:0,...o.work}; o.plan={on:false,amt:0,...o.plan}; o.print={on:false,per:0,...o.print}; o.split={on:false,pct:+S.splitPct||0,...o.split}; o.custom=o.custom||[];
+  c.teachers.forEach(t=>t.cv={job:'',edu:'',exp:'',skill:'',lic:'',...t.cv}); // 教師簡歷，送審書面用
+  c.lead={...c.lead}; ['chief','dean'].forEach(k=>c.lead[k]={send:'',way:'',ok:'',...c.lead[k]});
+  c.opts=c.opts||{}; const o=c.opts; o.work={on:false,mode:'pct',pct:+S.workPct||0,amt:0,...o.work}; o.plan={on:false,mode:'fixed',pct:'',amt:0,...o.plan}; o.print={on:false,per:0,...o.print}; o.split={on:false,mode:'pct',pct:+S.splitPct||0,amt:0,...o.split}; o.custom=o.custom||[];
   c.review={type:'written', sendDate:'', due:'', members:+S.reviewers||'', returned:'', agree:'', disagree:'', date:'', comments:'', prevMeeting:'', ...c.review};
   c.ann={signup:'', pay:'', ...c.ann}; c.students=c.students||[]; c.work=c.work||[]; c.attDone=c.attDone||[];
   c.cert={start:'', date:'', ...c.cert}; c.actual=c.actual||{}; c.closing={date:'', mode:'fund', ...c.closing}; if(!['fund','split'].includes(c.closing.mode)) c.closing.mode='split';

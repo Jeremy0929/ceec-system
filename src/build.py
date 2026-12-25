@@ -3,7 +3,7 @@
 import hashlib, json, pathlib, sys
 SRC = pathlib.Path(__file__).resolve().parent
 OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else SRC.parent / 'release'
-FILES = ['core.js', 'engine1.js', 'cfg.js', 'office.js', 'docs.js', 'steps.js', 'fs.js', 'ver.js', 'ui.js', 'forms.js', 'demo.js', 'upd.js', 'main.js']
+FILES = ['core.js', 'engine1.js', 'engine2.js', 'cfg.js', 'office.js', 'docs.js', 'steps.js', 'fs.js', 'ver.js', 'ui.js', 'forms.js', 'demo.js', 'upd.js', 'main.js']
 read = lambda f: (SRC / f).read_text(encoding='utf8')
 ver = json.loads(read('version.json'))
 js = "'use strict';\nconst ZIPTXT=" + json.dumps(read('zip.txt').strip(), ensure_ascii=False) + ';\n' + '\n'.join(read(f) for f in FILES)
