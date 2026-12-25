@@ -25,7 +25,7 @@ async function updDlg(auto){ const st=await BOOT.state(); const cur=st.list.find
    ${cur.notes&&cur.notes.length?`<details><summary>這一版的更新內容</summary>${notesHtml(cur.notes)}</details>`:''}
    ${st.list.length>1?`<h3 class="mt">換回其他版本</h3><table class="t">${st.list.map(x=>`<tr><td><b>${esc(x.v)}</b></td><td class="mut">${esc(x.date||'')}</td><td>${x.v===VER?'使用中':x.bad?'<span class="bad">無法啟動</span>':`<button data-uv="${esc(x.v)}">換成這一版</button>`}</td></tr>`).join('')}</table>`:''}`);
   const res=o=>{ $('#uR').innerHTML=o.err?`<div class="msg warn">${esc(o.err)}</div>`:NEWV?`<div class="msg ok"><b>有新版 ${esc(NEWV.version)}</b>（${esc(NEWV.date||'')}）${notesHtml(NEWV.notes)}<button class="pri" id="uG">更新並重新開啟</button></div>`:'<div class="msg ok">目前已經是最新版。</div>'; if($('#uG')) $('#uG').onclick=()=>netUpdate(NEWV); $('#uC').className=NEWV?'':'pri'; badge(); };
-  $('#uC').onclick=async()=>{ $('#uR').innerHTML='<div class="msg">檢查中…</div>'; try{ await checkUpd(); if($('#uR')) res({}); }catch(e){ if($('#uR')) res({err:'現在連不到 GitHub。請確認網路，或請負責人提供更新檔後按「選擇更新檔」。平常使用不受影響。'}); } };
+  $('#uC').onclick=async()=>{ $('#uR').innerHTML='<div class="msg">檢查中…</div>'; try{ await checkUpd(); if($('#uR')) res({}); }catch(e){ if($('#uR')) res({err:e.message==='HTTP 404'?'GitHub 上還沒有發布的版本，請負責人先完成發布。':'現在連不到 GitHub。請確認網路，或請負責人提供更新檔後按「選擇更新檔」。平常使用不受影響。'}); } };
   $('#uO').onclick=fileUpdate; $('#uI').onclick=importCfg; $('#uA').onchange=e=>LS.set('qt-upd-auto',e.target.checked?'1':'0');
   $$('[data-uv]').forEach(b=>b.onclick=async()=>{ try{ await keepSaved(); await BOOT.use(b.dataset.uv); LS.set('qt-upd-from',VER); location.reload(); }catch(e){ toast(e.message,true); } });
   if(NEWV) res({}); }
