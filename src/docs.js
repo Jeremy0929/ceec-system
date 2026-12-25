@@ -112,14 +112,25 @@ D.roster=(c,S)=>{ const t=title(c), r=roll(c); const h=a=>a.map(v=>({v,s:'h'}));
 D.signin=(c,S)=>{ const pages=sessions(c,S).map(x=>{ const st=roll(c).filter(s=>(!pickMode(c)||(+s.slot||0)===x.slot)&&!(s.status==='退費'&&pd(s.refundDate)&&pd(s.refundDate)<=x.d)); return {d:{title:title(c)+(pickMode(c)&&x.label?`（${x.label}）`:''),topic:x.plan.u||x.plan.c||'',date:`${rocL(x.d)}（星期${WD[x.d.getUTCDay()]}）`},rowKey:'no',rows:st.map((s,i)=>({no:i+1,sid:s.sid,name:s.name,rh:st.length>16?Math.max(420,Math.floor(12600/st.length)-60):706}))}; }); return {kind:'tpl',tpl:'sign',pages}; };
 D.lecture=(c,S)=>{ const bs=lectureBatches(c,S), b=calcBudget(c,S,null,true).get('lecture'), tot=bs.reduce((s,x)=>s+x.amt,0), tn=bs.reduce((s,x)=>s+x.nhi,0), C=x=>({t:x,al:'c'}), R=x=>({t:x,al:'r'});
   return {kind:'docx',m:[2.2,1.8,1.5,1.8],parts:[H1(`${title(c)} 講師鐘點費計算表`),P(`會計計畫代碼：${c.planCode||'＿＿＿＿'}`,{al:'c',sa:4}),T([1.9,2.6,6.3,1.5,2.1,3],[{hdr:1,fill:G,c:['請款月份','講師','授課日期','時數','單價(元)','金額(元)'].map(C)},...bs.flatMap(x=>[...x.rows.map((r,i)=>({c:[{t:i?'':x.label,al:'c',vm:x.rows.length>1?(i?'c':'s'):undefined},C(r.name+r.title),C(r.dates.join(', ')),C(r.hours),C(nf(r.rate)),R(nf(r.amt))]})),{fill:'F7F8FA',c:[{t:`${x.label}小計（二代健保機關負擔 ${nf(x.amt)} x ${S.nhiRate}% = ${nf(x.nhi)} 元）`,span:5,al:'r',sz:10},R(nf(x.amt+x.nhi))]}]),{c:[{t:'合計',span:3,al:'c',b:1},{t:bs.reduce((s,x)=>s+x.rows.reduce((a,r)=>a+r.hours,0),0),al:'c',b:1},'',{t:nf(tot+tn),al:'r',b:1}]}],{sz:10.5}),P(`經費表編列講座鐘點費 ${nf(b.amount)} 元，本表合計 ${nf(tot+tn)} 元${tot+tn===b.amount?'，相符':tot!==b.base?`，差 ${nf(tot+tn-b.amount)} 元`:`（分批計算二代健保進位差 ${nf(tot+tn-b.amount)} 元）`}。`,{sz:10,sb:4}),P(TX('sign.line'),{sb:24})]}; };
-const workRows=c=>(c.work||[]).filter(w=>+w.amt);
-D.workdist=(c,S)=>{ const w=calcBudget(c,S,null,true).get('work')||{base:0,nhi:0,amount:0,admin:0,host:0}, ex=execPeriod(c,S), sp=span(c,S), C=x=>({t:x,al:'c'}); const n1=a=>(a*S.nhiRate/100).toFixed(1);
+const workRows=(c,g)=>(c.work||[]).filter(w=>+w.amt&&(!g||w.group===g));
+const workItem=(c,S)=>calcBudget(c,S,null,true).get('work')||{base:0,nhi:0,amount:0,admin:0,host:0};
+// 兩個類別的二代健保各自取整數，尾差放在執行單位，加起來等於經費表
+const workNhi=(w,S)=>{ const a=Math.min(w.nhi,Math.round(w.admin*S.nhiRate/100)); return {admin:a,host:w.nhi-a}; };
+D.workdist=(c,S)=>{ const w=workItem(c,S), ex=execPeriod(c,S), sp=span(c,S), C=x=>({t:x,al:'c'}); const n1=a=>(a*S.nhiRate/100).toFixed(1);
   const grp=(g,lab)=>{ const r=workRows(c).filter(x=>x.group===g), s=r.reduce((a,x)=>a+ +x.amt,0); return [...r.map((x,i)=>({h:1,c:[{t:i?'':lab,al:'c',vm:i?'c':'s'},C(x.unit),C(`${x.name}`),C(x.title),C(nf(x.amt)),C(n1(+x.amt))]})),{h:.9,fill:'F7F8FA',c:[{t:'',vm:r.length?'c':undefined},{t:'小計',span:3,al:'c',b:1},{t:nf(s),al:'c',b:1},C(n1(s))]}]; };
   return {kind:'docx',m:[2.2,1.8,1.5,1.8],parts:[H1(title(c)),P(`（會計代碼：${c.planCode||'＿＿＿＿'}；執行期間：${ex.a?`${roc(ex.a)} ~ ${roc(ex.z)}`:''}）`,{al:'c',sa:6}),P(`一、發放項目：工作酬勞費 ${nf(w.amount)} 元（${nf(w.base)} 元＋二代健保機關負擔費用 ${nf(w.nhi)} 元）`),P(`二、課程時間：${timeText(c,S)}`,{hang:.9}),P(`三、授課教師：${c.teachers.map(t=>t.name+(t.title||'')).join('、')}`,{sa:6}),
-   T([2.4,4.6,2.8,2.6,2.2,2.8],[{hdr:1,fill:G,c:['單位別','單位','人員','職稱','金額(元)','二代健保\n機關負擔(元)'].map(C)},...grp('行政支援',`行政\n支援\n單位\n${S.workAdminPct}%`),...grp('主辦',`主辦\n單位\n${100-S.workAdminPct}%`),{h:1,c:[{t:'合計（含二代健保機關負擔，總額四捨五入）',span:4,al:'c',b:1},{t:`${nf(w.amount)} 元`,span:2,al:'c',b:1}]}],{box:12}),P(TX('sign.line'),{sb:28})]}; };
+   T([2.4,4.6,2.8,2.6,2.2,2.8],[{hdr:1,fill:G,c:['單位別','單位','人員','職稱','金額(元)','二代健保\n機關負擔(元)'].map(C)},...grp('行政支援',`行政\n支援\n單位\n${S.workAdminPct}%`),...grp('主辦',`執行\n單位\n${100-S.workAdminPct}%`),{h:1,c:[{t:'合計（含二代健保機關負擔，總額四捨五入）',span:4,al:'c',b:1},{t:`${nf(w.amount)} 元`,span:2,al:'c',b:1}]}],{box:12}),P(TX('sign.line'),{sb:28})]}; };
+// 單一類別的酬勞表
+const workTable=(g,c,S)=>{ const [,name,key]=GRPS.find(x=>x[0]===g), w=workItem(c,S), n=workNhi(w,S), ex=execPeriod(c,S), C=(t,o)=>({t,al:'c',...o}), n1=a=>(a*S.nhiRate/100).toFixed(1), r=workRows(c,g), s=r.reduce((a,x)=>a+ +x.amt,0), pct=key==='admin'?+S.workAdminPct:100-S.workAdminPct;
+  return {kind:'docx',m:[2.2,1.8,1.5,1.8],parts:[H1(title(c)),H1(`${name}工作酬勞費分配表`),P(`（會計代碼：${c.planCode||'＿＿＿＿'}；執行期間：${ex.a?`${roc(ex.a)} ~ ${roc(ex.z)}`:''}）`,{al:'c',sa:6}),P(`一、發放項目：${name}工作酬勞費 ${nf(w[key]+n[key])} 元（${nf(w[key])} 元＋二代健保機關負擔費用 ${nf(n[key])} 元）`),P(`二、分配比例：全班工作酬勞費 ${nf(w.base)} 元的 ${pct}%`),P(`三、課程時間：${timeText(c,S)}`,{hang:.9}),P(`四、授課教師：${c.teachers.map(t=>t.name+(t.title||'')).join('、')}`,{sa:6}),
+   T([5,3.2,3.2,2.6,3.2],[{hdr:1,fill:G,c:['單位','人員','職稱','金額(元)','二代健保\n機關負擔(元)'].map(x=>C(x))},...r.map(x=>({h:1,c:[C(x.unit),C(x.name),C(x.title),C(nf(x.amt)),C(n1(+x.amt))]})),{h:.9,fill:'F7F8FA',c:[C('小計',{span:3,b:1}),C(nf(s),{b:1}),C(n1(s))]},{h:1,c:[C('合計（二代健保機關負擔取整數）',{span:3,b:1}),C(`${nf(s+n[key])} 元`,{span:2,b:1})]}],{box:12}),
+   P(`本班工作酬勞費共 ${nf(w.amount)} 元：${GRPS.map(([,m,k])=>`${m} ${nf(w[k]+n[k])} 元`).join('、')}。`,{sz:10,sb:4}),P(TX('sign.line'),{sb:28})]}; };
+D.workA=(c,S)=>workTable('行政支援',c,S); D.workH=(c,S)=>workTable('主辦',c,S);
 const caseTxt=(c,S)=>{ const sp=span(c,S); return {case:title(c),period:sp.first?`${rocL(sp.first)}至 ${rocL(sp.last)}`:''}; };
-D.eval=(c,S)=>{ const r=workRows(c), sum=g=>r.filter(x=>x.group===g).reduce((a,x)=>a+ +x.amt,0); return {kind:'tpl',tpl:'eval',pages:r.map(x=>({d:{...caseTxt(c,S),unit:x.unit,name:x.name,code:`${x.title}${x.code?'/'+x.code:''}`,total:nf(sum(x.group)),amt:nf(x.amt)}}))}; };
-D.evalsum=(c,S)=>{ const u={}; workRows(c).forEach(x=>(u[x.unit]=u[x.unit]||[]).push(x)); return {kind:'tpl',tpl:'sum',pages:Object.entries(u).map(([k,xs])=>({d:{...caseTxt(c,S),unit:k,total:nf(xs.reduce((a,x)=>a+ +x.amt,0)),due:rocLS(c.workDue),contact:`${S.group}${c.owner}（分機 ${c.ext}）。`},rowKey:'name',rows:xs.map(x=>({name:x.name,code:`${x.title}${x.code?'/'+x.code:''}`,amt:nf(x.amt)}))}))}; };
+const evalDoc=(c,S,g)=>{ const r=workRows(c,g), sum=g=>r.filter(x=>x.group===g).reduce((a,x)=>a+ +x.amt,0); return {kind:'tpl',tpl:'eval',pages:r.map(x=>({d:{...caseTxt(c,S),unit:x.unit,name:x.name,code:`${x.title}${x.code?'/'+x.code:''}`,total:nf(sum(x.group)),amt:nf(x.amt)}}))}; };
+const sumDoc=(c,S,g)=>{ const u={}; workRows(c,g).forEach(x=>(u[x.unit]=u[x.unit]||[]).push(x)); return {kind:'tpl',tpl:'sum',pages:Object.entries(u).map(([k,xs])=>({d:{...caseTxt(c,S),unit:k,total:nf(xs.reduce((a,x)=>a+ +x.amt,0)),due:rocLS(c.workDue),contact:`${S.group}${c.owner}（分機 ${c.ext}）。`},rowKey:'name',rows:xs.map(x=>({name:x.name,code:`${x.title}${x.code?'/'+x.code:''}`,amt:nf(x.amt)}))}))}; };
+D.evalA=(c,S)=>evalDoc(c,S,'行政支援'); D.evalH=(c,S)=>evalDoc(c,S,'主辦'); D.sumA=(c,S)=>sumDoc(c,S,'行政支援'); D.sumH=(c,S)=>sumDoc(c,S,'主辦');
+D.eval=(c,S)=>evalDoc(c,S); D.evalsum=(c,S)=>sumDoc(c,S); // 1.4.0 以前不分類別的版本，只給已經完成這一步的舊班使用
 // ---- 證明書 ----
 const certList=(c,S)=>eligibility(c,S).filter(e=>e.ok).sort((a,b)=>String(a.s.sid).localeCompare(String(b.s.sid)));
 const certNo=(S,n)=>S.certFormat.replace('{no}',n).replace(/ /g,'');
@@ -138,7 +149,10 @@ const DOCS={
  lead:['送審書面（課程摘要、課程規劃、預估經費、教師簡歷）',0,'05a_開班送審書'],
  review:['審議單（後面附同一份送審書面）',0,'06_書面審議單'], record:['審議紀錄',0,'08_書面審議紀錄'], room:['借用教室申請表',0,'09_借用教室申請表'],
  proposal:['開班簽呈稿',1,'01_開班簽呈稿'], announce:['招生公告文案',1,'03_招生公告文案'],
- roster:['學員名單',2,'01_學員名單'], signin:['簽到表（每堂一頁）',2,'02_簽到表'], budget2:['修改後經費預算表',2,'03_修改後經費預算表'], budget2memo:['修改後經費簽呈稿',2,'04_修改後經費簽呈稿'], lecture:['講師鐘點費計算表',2,'06_講師鐘點費計算表'], workdist:['工作酬勞費分配表',2,'07_工作酬勞費分配表'], eval:['工作酬勞費績效評定表',2,'08_績效評定表'], evalsum:['行政人員績效評核總表',2,'09_績效評核總表'],
+ roster:['學員名單',2,'01_學員名單'], signin:['簽到表（每堂一頁）',2,'02_簽到表'], budget2:['修改後經費預算表',2,'03_修改後經費預算表'], budget2memo:['修改後經費簽呈稿',2,'04_修改後經費簽呈稿'], lecture:['講師鐘點費計算表',2,'06_講師鐘點費計算表'], workdist:['工作酬勞費分配表（兩類合計）',2,'07_工作酬勞費分配表'],
+ workA:['行政支援單位：酬勞表',2,'07a_行政支援單位_工作酬勞費分配表'], evalA:['行政支援單位：績效評定表（每人一份）',2,'08a_行政支援單位_績效評定表','eval'], sumA:['行政支援單位：績效表（各單位總表）',2,'09a_行政支援單位_績效評核總表','evalsum'],
+ workH:['執行單位：酬勞表',2,'07b_執行單位_工作酬勞費分配表'], evalH:['執行單位：績效評定表（每人一份）',2,'08b_執行單位_績效評定表','eval'], sumH:['執行單位：績效表（各單位總表）',2,'09b_執行單位_績效評核總表','evalsum'],
+ eval:['工作酬勞費績效評定表',2,'08_績效評定表'], evalsum:['行政人員績效評核總表',2,'09_績效評核總表'],
  certreg:['證書字號登記冊',3,'01_證書字號登記冊'], cert:['研習證明書（每人一頁）',3,'02_研習證明書'], seal:['用印申請表',3,'03_用印申請表'], mail:['郵寄證明書名單',3,'05_郵寄證明書名單'],
  closing:['結案簽呈稿',4,'01_結案簽呈稿'], remain:['相關賸餘金額一覽表',4,'03_相關賸餘金額一覽表'] };
 // 掃描檔／外部檔案的標準檔名

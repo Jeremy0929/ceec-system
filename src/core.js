@@ -175,6 +175,7 @@ function validate(course, settings, early=true){
 
 // ---- 班級資料模型 ----
 function blankClass(me={},S=sysS()){ const y=today().getUTCFullYear()-1911+(today().getUTCMonth()>=9?1:0); return norm({id:'k'+Date.now()+Math.random().toString(36).slice(2,6), month:'', name:'', owner:me.owner||'', ext:me.ext||'', year:y, location:S.location||'', review:{members:+S.reviewers||''}},S); }
+const GRPS=[['行政支援','行政支援單位','admin'],['主辦','執行單位','host']]; // 工作酬勞費的兩個類別：[資料代號, 顯示名稱, 經費項目裡的金額欄位]
 const FMT=4; // 班級資料的格式版本（3：加入組長與院長審議、教師簡歷、規劃費與系所分配的計算方式；4：修改後經費可逐項修改與新增項目）
 const sysS=()=>typeof APP==='undefined'?DEFAULT_SETTINGS:APP.S;
 function norm(c,S=sysS()){

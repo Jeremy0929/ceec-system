@@ -8,7 +8,7 @@ function stamp(c){ c.app=VER; c.cfgv=CFG?CFG.version:0; c.v=FMT; }
 // 這一班目前的重要日期與金額，用來比對規則改變前後的差異，也作為結案時的留存
 function figures(c,S){ const o=[], m=v=>nf(v)+' 元', add=(k,v)=>o.push([k,v]); const all=sessions(c,S), sp=span(c,S);
   if(sp.first){ add('上課日期',`${roc(sp.first)} – ${roc(sp.last)}，共 ${sp.n} 堂`); add('各堂日期',all.map(x=>md(x.d)).join('、')); add('計畫執行迄日',execPeriod(c,S).z?roc(execPeriod(c,S).z):''); add('結案期限',roc(closeDue(c,S))); }
-  const bud=(t,b)=>{ add(`${t}收入`,m(b.income)); b.items.forEach(i=>add(`${t}${i.name}`,m(i.amount))); const w=b.get('work'); if(w){ add(`${t}工作酬勞費（行政支援）`,m(w.admin)); add(`${t}工作酬勞費（主辦）`,m(w.host)); } };
+  const bud=(t,b)=>{ add(`${t}收入`,m(b.income)); b.items.forEach(i=>add(`${t}${i.name}`,m(i.amount))); const w=b.get('work'); if(w){ add(`${t}工作酬勞費（行政支援單位）`,m(w.admin)); add(`${t}工作酬勞費（執行單位）`,m(w.host)); } };
   bud('預估：',calcBudget(c,S)); if(c.students.some(paidEver)){ bud('修改後：',calcBudget(c,S,null,true)); c.students.filter(s=>s.status==='退費').forEach(s=>add(`退費：${s.name}`,m(refundAmt(c,S,s)))); lectureBatches(c,S).forEach(b=>add(`鐘點費：${b.label}`,m(b.amt+b.nhi))); add('合格人數',eligibility(c,S).filter(e=>e.ok).length+' 人');
     if(Object.values(c.actual).some(v=>v!==''&&v!=null)){ const k=closeCalc(c,S); add('結餘',m(k.left)); if(c.closing.mode==='split') add('結餘由開班單位運用',m(k.keep)); } } return o; }
 function diffFig(a,b){ const A=new Map(a), B=new Map(b); return [...new Set([...A.keys(),...B.keys()])].filter(k=>A.get(k)!==B.get(k)).map(k=>[k,A.get(k)||'（無）',B.get(k)||'（無）']); }
