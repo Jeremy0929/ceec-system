@@ -42,4 +42,22 @@ assert.deepEqual([p2.income, p2.get('plan').base], [28750, 1438], '收入變動�
 const d1 = box.calcBudget(c2({ split: { on: true, mode: 'fixed', amt: 3000 } }), S2), d2 = box.calcBudget(c2({ split: { on: true, mode: 'pct', pct: 5 } }), S2);
 assert.deepEqual([d1.get('unit').dept, d1.get('unit').amount, d1.total], [3000, 4800, 40000], '系所固定金額，開班單位費用總額不變');
 assert.deepEqual([d2.get('unit').dept, d2.get('unit').amount], [2000, 4800], '系所按收入 5%');
+
+// 修改後經費：每個項目可人工修改、可新增項目；沒有修改業務費時自動補平
+const act = o => box.calcBudget(Object.assign(c2({}), o), S2, null, true);
+const m0 = act({});
+assert.deepEqual([m0.diff, m0.items.some(i => i.man), m0.autoIncome], [0, false, 28750], '沒有修改時不標示');
+const m1 = act({ adj: { lecture: 12000, work: 1000, unit: 3000, fund: 5000 } });
+assert.deepEqual(plain(amounts(m1)), { lecture: 12240, business: 7490, work: 1020, unit: 3000, fund: 5000 });
+assert.deepEqual([m1.total, m1.diff, plain(m1.items.filter(i => i.man).map(i => [i.key, i.auto]))], [28750, 0, [['lecture', 18000], ['work', 2875], ['unit', 3450], ['fund', 5750]]]);
+const m2 = act({ adj: { business: 1000 } });
+assert.deepEqual([m2.business, m2.get('business').auto, m2.diff], [1000, -1743, 28750 - m2.total], '業務費人工修改後要核對收支');
+const m3 = act({ incAdj: { f0: { qty: 11 }, r2500_90: { each: 2000 } }, incAdd: [{ id: 'a', kind: 'quit', name: '退班退費', price: 1500, qty: 1 }, { id: 'b', kind: 'in', name: '補助', price: 5000, qty: '' }], adjAdd: [{ id: 'c', name: '場地費', amount: 1000, nhi: true }] });
+assert.deepEqual([m3.gross, m3.refundTotal, m3.income, m3.heads, m3.autoIncome], [35500, 3500, 35500, 9, 28750]);
+assert.deepEqual([m3.get('add_c').amount, m3.diff, m3.total], [1020, 0, 35500], '新增項目後，業務費自動補平');
+assert.deepEqual([m3.fees[0].man, m3.fees[1].man, m3.refunds.map(r => r.man).join()], [true, false, 'true,false']);
+const m4 = act({ adjDesc: { fund: '第一行\n第二行' } });
+assert.deepEqual([plain(m4.get('fund').desc), m4.get('fund').man], [['第一行', '第二行'], false]);
+assert.deepEqual(plain(amounts(box.calcBudget(Object.assign(c2({}), { adj: { unit: 1 }, incAdj: { f0: { qty: 1 } }, adjAdd: [{ id: 'c', name: 'x', amount: 9 }] }), S2))), plain(amounts(box.calcBudget(c2({}), S2))), '預估經費不受影響');
+assert.equal(box.closeCalc(Object.assign(c2({}), { adjAdd: [{ id: 'c', name: '場地費', amount: 1000 }], actual: { add_c: 800 } }), S2).run.find(i => i.key === 'add_c').act, 800, '新增項目可填實支');
 console.log('計算規則第 2 版：通過');

@@ -175,7 +175,7 @@ function validate(course, settings, early=true){
 
 // ---- 班級資料模型 ----
 function blankClass(me={},S=sysS()){ const y=today().getUTCFullYear()-1911+(today().getUTCMonth()>=9?1:0); return norm({id:'k'+Date.now()+Math.random().toString(36).slice(2,6), month:'', name:'', owner:me.owner||'', ext:me.ext||'', year:y, location:S.location||'', review:{members:+S.reviewers||''}},S); }
-const FMT=3; // 班級資料的格式版本（3：加入組長與院長審議、教師簡歷、規劃費與系所分配的計算方式）
+const FMT=4; // 班級資料的格式版本（3：加入組長與院長審議、教師簡歷、規劃費與系所分配的計算方式；4：修改後經費可逐項修改與新增項目）
 const sysS=()=>typeof APP==='undefined'?DEFAULT_SETTINGS:APP.S;
 function norm(c,S=sysS()){
   const d=(k,v)=>{ if(c[k]==null) c[k]=v; };
@@ -185,7 +185,7 @@ function norm(c,S=sysS()){
   d('minStudents',+S.minStudents||''); d('formNotes',S.formNotes||''); d('certHours','total');
   if(!c.slots||!c.slots.length) c.slots=[{label:'', wd:'', start:'', count:12, hours:3, time:'18:30-21:30', skip:'', dates:''}];
   c.slots.forEach((s,i)=>{ s.plan=s.plan||(i===0&&c.topics?String(c.topics).split('\n').filter(l=>l.trim()).map(u=>({u,c:'',t:''})):[]); });
-  c.adj=c.adj||{};
+  c.adj=c.adj||{}; c.adjDesc=c.adjDesc||{}; c.incAdj=c.incAdj||{}; c.incAdd=c.incAdd||[]; c.adjAdd=c.adjAdd||[]; // 修改後經費：支出金額、說明、收入單價數量的人工修改，以及新增的收入與支出項目
   if(c.month==null){ const f=c.slots.flatMap(s=>{ const l=parseDateList(s.dates,(+c.year||116)+1911).dates; return l.length?l:[pd(s.start)]; }).filter(Boolean).sort((a,b)=>a-b)[0]; c.month=f?f.getUTCMonth()+1:''; if(f) c.year=f.getUTCFullYear()-1911; } delete c.term; // 舊資料的學期改由開課日換算成年月
   delete c.topics; delete c.sample; delete c.template;
   if(!c.fees||!c.fees.length) c.fees=[{name:'學費', price:0, qty:0, cond:'', until:''},{name:'早鳥優惠', price:0, qty:0, cond:'', until:''},{name:'舊生優惠', price:0, qty:0, cond:S.returneeCond||'', until:''}];

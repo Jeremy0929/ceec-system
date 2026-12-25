@@ -8,18 +8,18 @@ const feeCond = f => [f.cond, pd(f.until)?`${roc(pd(f.until))} 前報名繳費�
 const feeLine = c => c.fees.map((f,i)=>`${i||/優惠|價/.test(f.name)?f.name+' ':''}NT.${nf(f.price)} 元/人${feeCond(f)?`（${feeCond(f)}）`:''}`).join('\n')+(c.fees.length>1?'\n（以上優惠擇一報名，優惠僅限本課程使用）':'');
 const feeShort = c => c.fees.map((f,i)=>i?`${f.name} ${nf(f.price)} 元/人`:`新台幣 ${nf(f.price)} 元/人`).join('；');
 const surname = c => (c.owner||'').slice(0,1);
-const planTables = (c,S,pb) => c.slots.flatMap((s,i)=>{ const r=slotDates(s,c,S); if(!r.dates.length) return []; const multi=c.teachers.filter(t=>t.name).length>1||(s.plan||[]).some(p=>p&&p.t), one=(c.teachers[0]||{}).name||'';
+const planTables = (c,S,pb,no='') => c.slots.flatMap((s,i)=>{ const r=slotDates(s,c,S); if(!r.dates.length) return []; const multi=c.teachers.filter(t=>t.name).length>1||(s.plan||[]).some(p=>p&&p.t), one=(c.teachers[0]||{}).name||'';
   const tn=n=>{ const t=c.teachers.find(x=>x.name===n); return t?t.name+(t.title||''):n; };
-  return [H1(`${title(c)} 課程規劃${c.slots.length>1&&s.label?'（'+s.label+'）':''}`,{pb:pb||i>0}), T([1.5,2.6,4.2,6.1,3],[{hdr:1,fill:'DDD9C3',c:['週次','上課日期','單元主題','課程內容','授課師資'].map(t=>({t,al:'c'})),h:.9},...r.dates.map((d,k)=>{ const p=(s.plan||[])[k]||{}; return {h:.95,c:[{t:k+1,al:'c'},{t:`${md(d)}(${WD[d.getUTCDay()]})`,al:'c'},{t:p.u||'',al:'c'},{t:p.c||'',al:'c'},{t:tn(p.t||one),al:'c'}]}; })],{box:12}), P(TX('plan.note'),{al:'c',b:1,color:'C00000',sb:6})]; });
+  return [H1(`${i?'':no}${title(c)} 課程規劃${c.slots.length>1&&s.label?'（'+s.label+'）':''}`,{pb:pb||i>0}), T([1.5,2.6,4.2,6.1,3],[{hdr:1,fill:'DDD9C3',c:['週次','上課日期','單元主題','課程內容','授課師資'].map(t=>({t,al:'c'})),h:.9},...r.dates.map((d,k)=>{ const p=(s.plan||[])[k]||{}; return {h:.95,c:[{t:k+1,al:'c'},{t:`${md(d)}(${WD[d.getUTCDay()]})`,al:'c'},{t:p.u||'',al:'c'},{t:p.c||'',al:'c'},{t:tn(p.t||one),al:'c'}]}; })],{box:12}), P(TX('plan.note'),{al:'c',b:1,color:'C00000',sb:6})]; });
 const D={};
 D.plan=(c,S)=>({kind:'docx',m:[2.2,1.8,1.5,1.8],pages:1,parts:planTables(c,S)});
-function budgetDoc(c,S,act,pb){
-  const b=calcBudget(c,S,null,act); const R=x=>({t:x,al:'r'}), C=x=>({t:x,al:'c'});
+function budgetDoc(c,S,act,pb,no=''){
+  const b=calcBudget(c,S,null,act), ex2=b.extra||[], pr=stp(c,'budget2'); const R=x=>({t:x,al:'r'}), C=x=>({t:x,al:'c'});
   const inc=[{hdr:1,fill:G,c:['科目','單價(元)','數量(人)','小計(元)','備註'].map(C)}, ...b.fees.map(f=>({c:[C(f.name),C(nf(f.price)),C(f.qty),R(nf(f.price*f.qty)),{t:act?'':feeCond(f),sz:9}]}))];
-  if(act&&b.refunds.length){ inc.push({c:[{t:'小計',al:'c',span:2},C(b.headsAll),R(nf(b.gross)),'']}); b.refunds.forEach(r=>inc.push({c:[C('退費'),C(`${nf(r.price)}*${r.pct/100}=${nf(r.each)}`),C(r.n),R('-'+nf(r.each*r.n)),'']})); }
+  if(act&&(b.refunds.length||ex2.length)){ inc.push({c:[{t:'小計',al:'c',span:2},C(b.headsAll),R(nf(b.gross)),'']}); b.refunds.forEach(r=>inc.push({c:[C('退費'),C(r.auto&&r.each!==r.auto.each?nf(r.each):`${nf(r.price)}*${r.pct/100}=${nf(r.each)}`),C(r.n),R('-'+nf(r.each*r.n)),'']})); ex2.forEach(x=>inc.push({c:[C(x.name||'（未命名項目）'),C(nf(x.price)),C(x.qty),R(nf(x.sub)),{t:x.note||'',sz:9}]})); }
   inc.push({c:[{t:'總計',al:'c',span:2,b:1},{t:b.heads,al:'c',b:1},{t:nf(b.income),al:'r',b:1},'']});
   const ex=execPeriod(c,S);
-  return {kind:'docx',m:[2.2,1.8,1.4,1.8],sz:11,parts:[ H1(`${title(c)}  ${act?'修改後經費表':'預估經費表'}`,{pb}), ...(act?[P([c.planCode?`會計計畫代碼：${c.planCode}　`:'', ex.a?`執行期間：${roc(ex.a)} ~ ${roc(ex.z)}`:''],{al:'c',sz:10})]:[]),
+  return {kind:'docx',m:[2.2,1.8,1.4,1.8],sz:11,parts:[ H1(`${no}${title(c)}  ${act?'修改後經費表':'預估經費表'}`,{pb}), ...(act?[P([c.planCode?`會計計畫代碼：${c.planCode}　`:'', ex.a?`執行期間：${roc(ex.a)} ~ ${roc(ex.z)}`:''],{al:'c',sz:10}), ...(pd(pr.date)||pr.no?[P(`校長核定日期：${pd(pr.date)?roc(pd(pr.date)):'＿＿＿'}　公文文號：${pr.no||'＿＿＿'}`,{al:'c',sz:10})]:[])]:[]),
     P(`一、收入部分：學費${act?'':`（每班 ${b.heads} 人）`}`,{sb:4,sa:3}), T([3.4,3.8,2.4,3,4.8],inc,{sz:10.5}),
     P('二、支出部分',{sb:8,sa:3}), T([3,2.8,11.6],[{hdr:1,fill:G,c:['經費項目','小計(元)','說明'].map(C)},...b.items.map(i=>({c:[C(i.name),R(nf(i.amount)),{t:i.desc.join('\n')}]})),{c:[{t:'合計',al:'c',b:1},{t:nf(b.total),al:'r',b:1},'']}],{sz:10.5}),
     P(TX('budget.note'),{sz:9.5,sb:4}) ]};
@@ -27,11 +27,16 @@ function budgetDoc(c,S,act,pb){
 // 教師簡歷：在「送組長與院長審議」填一次，送審書面都從這裡帶出
 const CV=[['job','現職'],['edu','學歷'],['exp','經歷'],['skill','專長'],['lic','證照或著作']];
 const hasCv=t=>CV.some(([k])=>String((t.cv||{})[k]||'').trim());
-const cvParts=(c,pb)=>{ const l=c.teachers.filter(t=>t.name&&hasCv(t)); return l.flatMap((t,i)=>[i?P('',{sz:6}):H1(`${title(c)} 教師簡歷`,{pb}), T([3,14],[['姓名',t.name+(t.title?`　${t.title}`:'')],...CV.map(([k,n])=>[n,String(t.cv[k]||'').trim()]).filter(r=>r[1])].map(([k,v])=>({c:[{t:k,al:'c',b:1,fill:'F3F4F6'},{t:v}],h:.9})),{sz:11,box:12,line:1.3})]); };
-D.lead=(c,S)=>{ const b=calcBudget(c,S), dl=pd(c.deadline), k=t=>({t,al:'c',b:1,fill:'F3F4F6'}), C=x=>({t:x,al:'c'}), te=c.teachers.filter(t=>t.name).map(t=>`${t.name}${t.title||''}`).join('、');
+const cvParts=(c,pb,no='')=>{ const l=c.teachers.filter(t=>t.name&&hasCv(t)); return l.flatMap((t,i)=>[i?P('',{sz:6}):H1(`${no}${title(c)} 教師簡歷`,{pb}), T([3,14],[['姓名',t.name+(t.title?`　${t.title}`:'')],...CV.map(([k,n])=>[n,String(t.cv[k]||'').trim()]).filter(r=>r[1])].map(([k,v])=>({c:[{t:k,al:'c',b:1,fill:'F3F4F6'},{t:v}],h:.9})),{sz:11,box:12,line:1.3})]); };
+// 送審書面：課程摘要、課程規劃、預估經費、教師簡歷。組長、院長與審查小組都用這一份，內容全部由前面填過的資料帶出
+const PACK='一、課程摘要　二、課程規劃　三、預估經費　四、教師簡歷';
+const sumTable=(c,S)=>{ const b=calcBudget(c,S), dl=pd(c.deadline), k=t=>({t,al:'c',b:1,fill:'F3F4F6'}), te=c.teachers.filter(t=>t.name).map(t=>`${t.name}${t.title||''}`).join('、');
   const rows=[['班別',title(c)],['招生對象',c.target||''],['上課時間',timeText(c,S)],['上課地點',c.location||''],['總時數',`${classHours(c,S)} 小時`],['授課師資',te],['課程費用',feeLine(c)+(c.material?'\n'+c.material:'')],['招生人數',`最低開班 ${c.minStudents||'＿'} 人，預估 ${b.heads} 人${dl?`，報名至 ${rocL(dl)}`:''}`],['課程大綱\n和目標',c.purpose||''],['預估經費',`收入 ${nf(b.income)} 元。${b.items.map(i=>`${i.name} ${nf(i.amount)} 元`).join('、')}。`]];
-  return {kind:'docx',m:[2.2,1.8,1.4,1.8],pages:1,sz:11,parts:[H1(TX('lead.title',{title:title(c)})),P(TX('lead.ask',{title:title(c)}),{sa:6}),T([2.8,14.6],rows.map(([a,v])=>({c:[k(a),v],h:.8})),{sz:10.5,box:12}),P(`承辦人：${c.owner}（分機 ${c.ext||'＿＿'}）`,{al:'r',sb:4,sa:8}),
-   T([2.8,4.2,6.4,4],[{hdr:1,fill:G,c:['審議','結果','意見','簽名與日期'].map(C)},...['組長','院長'].map(n=>({h:1.7,c:[k(n),{t:'□ 同意\n□ 修正後同意\n□ 不同意'},'','']}))],{sz:10.5,box:12}),...planTables(c,S,true),...budgetDoc(c,S,false,true).parts,...cvParts(c,true)]}; };
+  return T([2.8,14.6],rows.map(([a,v])=>({c:[k(a),v],h:.8})),{sz:10.5,box:12,line:1.15}); };
+const packRest=(c,S)=>[...planTables(c,S,true,'二、'),...budgetDoc(c,S,false,true,'三、').parts,...cvParts(c,true,'四、')];
+D.lead=(c,S)=>{ const k=t=>({t,al:'c',b:1,fill:'F3F4F6'}), C=x=>({t:x,al:'c'});
+  return {kind:'docx',m:[2.2,1.8,1.4,1.8],pages:1,sz:11,parts:[H1(TX('lead.title',{title:title(c)})),P(TX('lead.ask',{title:title(c)}),{sa:3}),P('本書面內容：'+PACK,{sa:6,sz:10}),P('一、課程摘要',{b:1,sz:12,sa:3}),sumTable(c,S),P(`承辦人：${c.owner}（分機 ${c.ext||'＿＿'}）`,{al:'r',sb:4,sa:8}),
+   T([2.8,4.2,6.4,4],[{hdr:1,fill:G,c:['審議','結果','意見','簽名與日期'].map(C)},...['組長','院長'].map(n=>({h:1.7,c:[k(n),{t:'□ 同意\n□ 修正後同意\n□ 不同意'},'','']}))],{sz:10.5,box:12}),...packRest(c,S)]}; };
 D.budget=(c,S)=>budgetDoc(c,S,false);
 D.budget2=(c,S)=>budgetDoc(c,S,true);
 const contact=(c,S)=>`聯絡電話：${S.phone} 轉 ${c.ext||'＿＿'}（${S.group}${c.owner?' '+c.owner:''}）　傳真：${S.fax}\n${S.links}`;
@@ -64,11 +69,12 @@ D.notice=(c,S)=>{ const dl=pd(c.deadline), h=t=>P(t,{b:1,sb:6}), i=t=>P(t,{ind:.
    i('二、所需表件：'),j(`（一）學費：${c.fees.map(f=>`${f.name} ${nf(f.price)} 元${feeCond(f)?'（'+feeCond(f)+'）':''}`).join('；')}。`+TX('notice.pay')),j(TX('notice.form')),j('（三）個人證件照片（1 吋脫帽半身正面）乙張。'),
    h('參、課程注意事項'),i(`一、上課時間：${timeText(c,S)}`),i(TX('notice.attend')),i(TX('notice.min',{min:c.minStudents||'＿'})),i(TX('notice.storm')),...(c.material?[i('五、'+c.material)]:[]),
    h('肆、退費相關事宜'),i(`一、退費標準（依教育部「${LAW}」辦理）\n${S.refund}`),i(`二、注意事項\n${S.refundNotes}`),h('伍、聯絡方式'),P(contact(c,S),{ind:.9})]}; };
-// 線上審議：同一份課程說明，不印委員勾選欄；書面與線上都附教師簡歷
-D.review=(c,S)=>c.review.type==='online'?{kind:'docx',logo:false,m:[2,2.2,1.8,2.2],sz:12,line:1.6,parts:[P(ymText(c),{al:'c',sz:14}),P(TX('online.title',{name:c.name}),{al:'c',sz:14,sa:8}),P(TX('review.unit'),{al:'r'}),P(TX('review.case',{ym:ymText(c),name:c.name}),{hang:1.3}),P('說明：'),
-  P(TX('review.basis',{law:LAW,rule:TX('rule5')})),P(TX('online.intro',{ym:ymText(c),name:c.name,purpose:c.purpose||''})),P(`本課程共 ${classHours(c,S)} 小時，上課時間：${timeText(c,S)}；收費標準為${feeShort(c)}。`),P(TX('online.ask')),P(`承辦人：${c.owner}（分機 ${c.ext||'＿＿'}）`,{al:'r',sb:8}),...cvParts(c,true)]}:({kind:'docx',logo:false,m:[2,2.2,1.8,2.2],sz:12,line:1.6,parts:[P(ymText(c),{al:'c',sz:14}),P(TX('review.title',{name:c.name}),{al:'c',sz:14,sa:8}),P(TX('review.unit'),{al:'r'}),P(TX('review.case',{ym:ymText(c),name:c.name}),{hang:1.3}),P('說明：'),
+// 線上審議不印委員勾選欄；書面與線上都在後面附上送組長、院長的同一份送審書面
+const packAtt=(c,S)=>[H1(`一、${title(c)} 課程摘要`,{pb:true}),sumTable(c,S),...packRest(c,S)], attLine=()=>P(`附件：${PACK}（與送組長、院長審議的書面相同）`,{sz:11,sb:4});
+D.review=(c,S)=>c.review.type==='online'?{kind:'docx',logo:false,pages:1,m:[2,1.8,1.8,1.8],sz:12,line:1.6,parts:[P(ymText(c),{al:'c',sz:14}),P(TX('online.title',{name:c.name}),{al:'c',sz:14,sa:8}),P(TX('review.unit'),{al:'r'}),P(TX('review.case',{ym:ymText(c),name:c.name}),{hang:1.3}),P('說明：'),
+  P(TX('review.basis',{law:LAW,rule:TX('rule5')})),P(TX('online.intro',{ym:ymText(c),name:c.name,purpose:c.purpose||''})),P(`本課程共 ${classHours(c,S)} 小時，上課時間：${timeText(c,S)}；收費標準為${feeShort(c)}。`),P(TX('online.ask')),attLine(),P(`承辦人：${c.owner}（分機 ${c.ext||'＿＿'}）`,{al:'r',sb:8}),...packAtt(c,S)]}:({kind:'docx',logo:false,pages:1,m:[2,1.8,1.8,1.8],sz:12,line:1.6,parts:[P(ymText(c),{al:'c',sz:14}),P(TX('review.title',{name:c.name}),{al:'c',sz:14,sa:8}),P(TX('review.unit'),{al:'r'}),P(TX('review.case',{ym:ymText(c),name:c.name}),{hang:1.3}),P('說明：'),
   P(TX('review.basis',{law:LAW,rule:TX('rule5')})),P(TX('review.intro',{ym:ymText(c),name:c.name,purpose:c.purpose||''})),P(`本課程共 ${classHours(c,S)} 小時，上課時間：${timeText(c,S)}；收費標準為${feeShort(c)}。`),P(TX('review.ask')),
-  P(TX('review.back',{due:rocLS(c.review.due),group:S.group,owner:c.owner,ext:c.ext})),P('審查結果：□ 同意　　　□ 不同意',{sb:8}),P('修改建議：'),P('_____________________________________________________________'),P('_____________________________________________________________'),P('委員簽名：_______________________',{al:'r',sb:12}),...cvParts(c,true)]});
+  P(TX('review.back',{due:rocLS(c.review.due),group:S.group,owner:c.owner,ext:c.ext})),P('審查結果：□ 同意　　　□ 不同意',{sb:8}),P('修改建議：'),P('_____________________________________________________________'),P('_____________________________________________________________'),P('委員簽名：_______________________',{al:'r',sb:10}),attLine(),...packAtt(c,S)]});
 const pct=(a,b)=>b>0?`${Math.round(a/b*1000)/10}%`:'—';
 D.record=(c,S)=>{ const r=c.review, d=pd(r.date), n=+r.members||0, q=+r.returned||0, y=+r.agree||0, z=+r.disagree||0; const L=(t)=>P(t,{ind:.8,hang:.9});
   return {kind:'docx',logo:false,m:[2,2.2,1.8,2.2],pages:1,sz:12,line:1.45,parts:[P(`${S.school}辦理 ${ymText(c)}`,{al:'c',sz:15,b:1}),P(`【${c.name}】`,{al:'c',sz:15,b:1}),P(TX('record.title'),{al:'c',sz:15,b:1,sa:6}),P(`記錄人：${c.owner}`,{al:'r'}),
@@ -89,7 +95,7 @@ D.proposal=(c,S)=>{ const r=c.review, sp=span(c,S), w=r.type!=='meeting';
    r.type==='online'?TX('proposal.online',{date:rocLS(r.date)}):w?TX('proposal.result',{members:r.members,returned:r.returned||'＿',agree:r.agree||'＿',disagree:+r.disagree?`、不同意 ${r.disagree} 份`:''}):TX('proposal.attach')],[TX('memo.cc')]); };
 D.budget2memo=(c,S)=>{ const b=calcBudget(c,S,null,true); const rf=(c.students||[]).filter(s=>s.status==='退費');
   return memo(c,S,TX('budget2.subject',{title:title(c)}),[
-   `旨揭課程經費來源為學員繳交課程費用（收費標準為${feeShort(c)}）。報名人數 ${b.headsAll} 人（${b.fees.filter(f=>f.qty).map(f=>`${f.name} ${nf(f.price)} 元 x ${f.qty} 人 = ${nf(f.price*f.qty)} 元`).join('；')}，共計 ${nf(b.gross)} 元）。${rf.length?`另 ${rf.length} 位學員分別於 ${[...new Set(rf.map(s=>s.refundDate))].sort().map(d=>pd(d)?`${pd(d).getUTCMonth()+1} 月 ${pd(d).getUTCDate()} 日`:'＿').join('、')}申請退費（${b.refunds.map(r=>`${nf(r.price)} 元 x ${r.pct/100} = ${nf(r.each)} 元，${r.n} 人`).join('；')}），`:''}總計 ${nf(b.income)} 元，會計計畫代碼：${c.planCode||'＿＿＿＿'}。`,
+   `旨揭課程經費來源為學員繳交課程費用（收費標準為${feeShort(c)}）。報名人數 ${b.headsAll} 人（${b.fees.filter(f=>f.qty).map(f=>`${f.name} ${nf(f.price)} 元 x ${f.qty} 人 = ${nf(f.price*f.qty)} 元`).join('；')}，共計 ${nf(b.gross)} 元）。${rf.length?`另 ${rf.length} 位學員分別於 ${[...new Set(rf.map(s=>s.refundDate))].sort().map(d=>pd(d)?`${pd(d).getUTCMonth()+1} 月 ${pd(d).getUTCDate()} 日`:'＿').join('、')}申請退費（${b.refunds.map(r=>r.auto&&r.each!==r.auto.each?`每人退 ${nf(r.each)} 元，${r.n} 人`:`${nf(r.price)} 元 x ${r.pct/100} = ${nf(r.each)} 元，${r.n} 人`).join('；')}），`:''}${(b.extra||[]).length?`另有${b.extra.map(x=>`${x.name||'未命名項目'}${x.sub<0?'減收':'增收'} ${nf(Math.abs(x.sub))} 元${x.note?`（${x.note}）`:''}`).join('、')}，`:''}總計 ${nf(b.income)} 元，會計計畫代碼：${c.planCode||'＿＿＿＿'}。`,
    TX('budget2.attach')],[TX('budget2.todo'),TX('memo.cc')]); };
 D.closing=(c,S)=>memo(c,S,TX('closing.subject',{title:title(c)}),[
    TX('closing.basis'),
@@ -105,7 +111,7 @@ D.roster=(c,S)=>{ const t=title(c), r=roll(c); const h=a=>a.map(v=>({v,s:'h'}));
   return {kind:'xlsx',sheets:[{name:'學員名單(附件用)',cols:[6,13,12,7,12,40,24],rows:app,merges:['A1:G1'],hdr:2},{name:'完整資料(內部)',cols:[12,10,14,6,12,14,26,9,38,22,12,10,12,12,24,22],rows:full,merges:['A1:P1'],land:1,hdr:2}]}; };
 D.signin=(c,S)=>{ const pages=sessions(c,S).map(x=>{ const st=roll(c).filter(s=>(!pickMode(c)||(+s.slot||0)===x.slot)&&!(s.status==='退費'&&pd(s.refundDate)&&pd(s.refundDate)<=x.d)); return {d:{title:title(c)+(pickMode(c)&&x.label?`（${x.label}）`:''),topic:x.plan.u||x.plan.c||'',date:`${rocL(x.d)}（星期${WD[x.d.getUTCDay()]}）`},rowKey:'no',rows:st.map((s,i)=>({no:i+1,sid:s.sid,name:s.name,rh:st.length>16?Math.max(420,Math.floor(12600/st.length)-60):706}))}; }); return {kind:'tpl',tpl:'sign',pages}; };
 D.lecture=(c,S)=>{ const bs=lectureBatches(c,S), b=calcBudget(c,S,null,true).get('lecture'), tot=bs.reduce((s,x)=>s+x.amt,0), tn=bs.reduce((s,x)=>s+x.nhi,0), C=x=>({t:x,al:'c'}), R=x=>({t:x,al:'r'});
-  return {kind:'docx',m:[2.2,1.8,1.5,1.8],parts:[H1(`${title(c)} 講師鐘點費計算表`),P(`會計計畫代碼：${c.planCode||'＿＿＿＿'}`,{al:'c',sa:4}),T([1.9,2.6,6.3,1.5,2.1,3],[{hdr:1,fill:G,c:['請款月份','講師','授課日期','時數','單價(元)','金額(元)'].map(C)},...bs.flatMap(x=>[...x.rows.map((r,i)=>({c:[{t:i?'':x.label,al:'c',vm:x.rows.length>1?(i?'c':'s'):undefined},C(r.name+r.title),C(r.dates.join(', ')),C(r.hours),C(nf(r.rate)),R(nf(r.amt))]})),{fill:'F7F8FA',c:[{t:`${x.label}小計（二代健保機關負擔 ${nf(x.amt)} x ${S.nhiRate}% = ${nf(x.nhi)} 元）`,span:5,al:'r',sz:10},R(nf(x.amt+x.nhi))]}]),{c:[{t:'合計',span:3,al:'c',b:1},{t:bs.reduce((s,x)=>s+x.rows.reduce((a,r)=>a+r.hours,0),0),al:'c',b:1},'',{t:nf(tot+tn),al:'r',b:1}]}],{sz:10.5}),P(`經費表編列講座鐘點費 ${nf(b.amount)} 元，本表合計 ${nf(tot+tn)} 元${tot+tn!==b.amount?`（分批計算二代健保進位差 ${nf(tot+tn-b.amount)} 元）`:'，相符'}。`,{sz:10,sb:4}),P(TX('sign.line'),{sb:24})]}; };
+  return {kind:'docx',m:[2.2,1.8,1.5,1.8],parts:[H1(`${title(c)} 講師鐘點費計算表`),P(`會計計畫代碼：${c.planCode||'＿＿＿＿'}`,{al:'c',sa:4}),T([1.9,2.6,6.3,1.5,2.1,3],[{hdr:1,fill:G,c:['請款月份','講師','授課日期','時數','單價(元)','金額(元)'].map(C)},...bs.flatMap(x=>[...x.rows.map((r,i)=>({c:[{t:i?'':x.label,al:'c',vm:x.rows.length>1?(i?'c':'s'):undefined},C(r.name+r.title),C(r.dates.join(', ')),C(r.hours),C(nf(r.rate)),R(nf(r.amt))]})),{fill:'F7F8FA',c:[{t:`${x.label}小計（二代健保機關負擔 ${nf(x.amt)} x ${S.nhiRate}% = ${nf(x.nhi)} 元）`,span:5,al:'r',sz:10},R(nf(x.amt+x.nhi))]}]),{c:[{t:'合計',span:3,al:'c',b:1},{t:bs.reduce((s,x)=>s+x.rows.reduce((a,r)=>a+r.hours,0),0),al:'c',b:1},'',{t:nf(tot+tn),al:'r',b:1}]}],{sz:10.5}),P(`經費表編列講座鐘點費 ${nf(b.amount)} 元，本表合計 ${nf(tot+tn)} 元${tot+tn===b.amount?'，相符':tot!==b.base?`，差 ${nf(tot+tn-b.amount)} 元`:`（分批計算二代健保進位差 ${nf(tot+tn-b.amount)} 元）`}。`,{sz:10,sb:4}),P(TX('sign.line'),{sb:24})]}; };
 const workRows=c=>(c.work||[]).filter(w=>+w.amt);
 D.workdist=(c,S)=>{ const w=calcBudget(c,S,null,true).get('work')||{base:0,nhi:0,amount:0,admin:0,host:0}, ex=execPeriod(c,S), sp=span(c,S), C=x=>({t:x,al:'c'}); const n1=a=>(a*S.nhiRate/100).toFixed(1);
   const grp=(g,lab)=>{ const r=workRows(c).filter(x=>x.group===g), s=r.reduce((a,x)=>a+ +x.amt,0); return [...r.map((x,i)=>({h:1,c:[{t:i?'':lab,al:'c',vm:i?'c':'s'},C(x.unit),C(`${x.name}`),C(x.title),C(nf(x.amt)),C(n1(+x.amt))]})),{h:.9,fill:'F7F8FA',c:[{t:'',vm:r.length?'c':undefined},{t:'小計',span:3,al:'c',b:1},{t:nf(s),al:'c',b:1},C(n1(s))]}]; };
@@ -129,8 +135,8 @@ D.remain=(c,S)=>{ const k=closeCalc(c,S), C=(t,o)=>({t,al:'c',...o}), N=n=>({t:n
 // 文件登錄：[顯示名稱, 階段資料夾, 檔名開頭]
 const DOCS={
  plan:['課程規劃',0,'01_課程規劃'], budget:['預估經費表',0,'02_預估經費表'], brochure:['招生簡章（含課程規劃、報名表）',0,'03_招生簡章'], notice:['報名須知',0,'04_報名須知'], form:['報名表（單張）',0,'05_報名表'],
- lead:['開班送審書（給組長與院長，含教師簡歷）',0,'05a_開班送審書'],
- review:['審議單（含教師簡歷）',0,'06_書面審議單'], record:['審議紀錄',0,'08_書面審議紀錄'], room:['借用教室申請表',0,'09_借用教室申請表'],
+ lead:['送審書面（課程摘要、課程規劃、預估經費、教師簡歷）',0,'05a_開班送審書'],
+ review:['審議單（後面附同一份送審書面）',0,'06_書面審議單'], record:['審議紀錄',0,'08_書面審議紀錄'], room:['借用教室申請表',0,'09_借用教室申請表'],
  proposal:['開班簽呈稿',1,'01_開班簽呈稿'], announce:['招生公告文案',1,'03_招生公告文案'],
  roster:['學員名單',2,'01_學員名單'], signin:['簽到表（每堂一頁）',2,'02_簽到表'], budget2:['修改後經費預算表',2,'03_修改後經費預算表'], budget2memo:['修改後經費簽呈稿',2,'04_修改後經費簽呈稿'], lecture:['講師鐘點費計算表',2,'06_講師鐘點費計算表'], workdist:['工作酬勞費分配表',2,'07_工作酬勞費分配表'], eval:['工作酬勞費績效評定表',2,'08_績效評定表'], evalsum:['行政人員績效評核總表',2,'09_績效評核總表'],
  certreg:['證書字號登記冊',3,'01_證書字號登記冊'], cert:['研習證明書（每人一頁）',3,'02_研習證明書'], seal:['用印申請表',3,'03_用印申請表'], mail:['郵寄證明書名單',3,'05_郵寄證明書名單'],
