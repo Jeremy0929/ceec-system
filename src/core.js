@@ -169,7 +169,7 @@ function validate(course, settings, early=true){
     slotHours += r.dates.length*(+s.hours||0); if(r.dates[0]) firstDates.push(r.dates[0]);
     if(!s.time) err(`${nm} 未填上課時間`);
     const tm=String(s.time||'').match(/^(\d{1,2}):(\d{2})\s*[-~～–至]\s*(\d{1,2}):(\d{2})$/); if(s.time&&!tm) warn(`${nm} 時間請寫成 18:30-21:30，系統才能核對時數`);
-    if(tm){ const dur=(+tm[3]*60+ +tm[4]-(+tm[1]*60+ +tm[2]))/60; if(dur<=0) err(`${nm} 結束時間早於開始時間`); else if(+s.hours&&dur<+s.hours) err(`${nm} ${s.time} 只有 ${dur} 小時，每堂卻填 ${s.hours} 小時`); else if(+s.hours&&dur-+s.hours>1.5) warn(`${nm} ${s.time} 共 ${dur} 小時，每堂時數填 ${s.hours} 小時，請確認`); }
+    if(tm){ const mi=+tm[3]*60+ +tm[4]-(+tm[1]*60+ +tm[2]), dur=mi/60, hm=[Math.floor(dur)?`${Math.floor(dur)} 小時`:'',mi%60?`${mi%60} 分鐘`:''].filter(Boolean).join(' '); if(mi<=0) err(`${nm} 結束時間早於開始時間`); else if(mi<+s.hours*50) err(`${nm} ${s.time} 只有 ${hm}，每堂卻填 ${s.hours} 小時`); else if(dur<+s.hours) warn(`${nm} ${s.time} 是 ${hm}，每堂填 ${s.hours} 小時。每節以 50 分鐘計算時沒有問題，請確認`); else if(+s.hours&&dur-+s.hours>1.5) warn(`${nm} ${s.time} 共 ${hm}，每堂時數填 ${s.hours} 小時，請確認`); }
     const h=+(String(s.time||'').match(/^(\d{1,2})/)||[])[1];
     if(!isNaN(h)){ if(/下午/.test(s.label)&&(h<12||h>=18)) warn(`${nm} 名稱為下午，但時間是 ${s.time}`); if(/晚/.test(s.label)&&h<17) warn(`${nm} 名稱為晚間，但時間是 ${s.time}`); if(/上午|早/.test(s.label)&&h>=12) warn(`${nm} 名稱為上午，但時間是 ${s.time}`); }
     const full=planOf(course,i), pl=full.slice(0,r.dates.length), miss=r.dates.map((_,k)=>k+1).filter(k=>!(pl[k-1]&&(pl[k-1].u||pl[k-1].c)));

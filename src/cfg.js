@@ -56,11 +56,14 @@ function mergePeople(base,local){ // 職務與比重來自學院設定檔，姓�
 function buildS(){ const c=CFG?CFG.settings:{}, l=APP.local; return {...DEFAULT_SETTINGS,...c,engine:ENGINE,holidays:[DEFAULT_SETTINGS.holidays,c.holidays,l.holidays].filter(Boolean).join('\n'),people:mergePeople(c.people,l.people)}; }
 function refreshS(){ APP.S=buildS(); }
 // ---- 匯入 ----
-async function readCfg(txt){ let o; try{ o=JSON.parse(String(txt).replace(/^\ufeff/,'')); }catch(e){ throw new Error('這個檔案不是學院設定檔（.json）'); } if(o.kind!==CFGK) throw new Error('這個檔案不是學院設定檔'); const m=cfgMissing(o); if(m.length) throw new Error(`設定檔內容不完整，缺少：${m.slice(0,4).join('、')}${m.length>4?` 等 ${m.length} 項`:''}`);
+const parseJ=(txt,m)=>{ try{ const o=JSON.parse(String(txt).replace(/^\ufeff/,'')); if(o&&typeof o==='object') return o; }catch(e){} throw new Error(m); };
+const readCfg=async txt=>checkCfg(parseJ(txt,'這個檔案不是學院設定檔（.json）'));
+async function checkCfg(o){ if(o.kind!==CFGK) throw new Error('這個檔案不是學院設定檔'); const m=cfgMissing(o); if(m.length) throw new Error(`設定檔內容不完整，缺少：${m.slice(0,4).join('、')}${m.length>4?` 等 ${m.length} 項`:''}`);
   for(const [k,l] of CFG_TPL){ const b=await tplMissing(k,o.templates[k]); if(b.length) throw new Error(`${l}範本有問題：${b.join('、')}`); } return o; }
 async function useCfg(o,save=true){ CFG=o; refreshS(); if(save){ await FSX.set('cfg',o).catch(()=>{}); if(APP.root&&!APP.mem) await FSX.write(APP.root,CFGF,JSON.stringify(o,null,1)).catch(e=>toast('設定檔無法寫入工作資料夾：'+e.message,true)); } }
 function pickFile(accept){ return new Promise(r=>{ const f=document.createElement('input'); f.type='file'; f.accept=accept; f.onchange=()=>r(f.files[0]); f.click(); }); }
-async function importCfg(){ const f=await pickFile('.json'); if(!f) return; let o; try{ o=await readCfg(await f.text()); }catch(e){ return toast(e.message,true); }
+// 學院設定檔和個人設定檔用同一個按鈕匯入，由程式分辨
+async function importCfg(){ const f=await pickFile('.json'); if(!f) return; let o; try{ o=parseJ(await f.text(),'這個檔案讀不出來，請選負責人給的設定檔（.json）'); if(o.kind===PRK) return await takeProf(await readProf(o)); if(o.kind!==CFGK) throw new Error('這個檔案不是學院設定檔，也不是個人設定檔'); await checkCfg(o); }catch(e){ return toast(e.message,true); }
   const go=async()=>{ if(APP.cur){ await saveNow(); if(dirty) return; } await useCfg(o); closeModal(); if(APP.cur) await enterClass(APP.cur); else render(); toast(`已匯入學院設定檔${cfgName(o)}`); };
   if(CFG&&+o.version<+CFG.version){ modal(`<h2>這份設定檔比較舊</h2><p>目前使用${cfgName(CFG)}，選到的是${cfgName(o)}。</p><div class="row"><button class="pri" id="cfK">保留目前的</button><button id="cfY">仍要換成舊的</button></div>`); $('#cfK').onclick=closeModal; $('#cfY').onclick=go; } else await go(); }
 
