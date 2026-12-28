@@ -54,6 +54,19 @@ const partDay = t => { const h=+(String(t||'').match(/^(\d{1,2})/)||[])[1]; retu
 // 班別名稱：沒有填就用星期和時間自動命名，例如「週二下午班」
 function slotName(c,i){ const s=c.slots[i]||{}; if(s.label||!pickMode(c)) return s.label||''; const f=x=>x.wd!==''&&x.wd!=null&&partDay(x.time)?`週${WD[+x.wd]}${partDay(x.time)}班`:''; const n=f(s); if(!n) return `第 ${i+1} 班`; const same=c.slots.map((x,k)=>k).filter(k=>!c.slots[k].label&&f(c.slots[k])===n); return same.length>1?n+'ABCDEFGH'[same.indexOf(i)]:n; }
 const slotLoc = (c,i) => (c.slots[i]||{}).loc||c.location||'', slotRoom = (c,i) => pickMode(c)?(c.slots[i]||{}).room||'':c.room||'';
+// 從上課地點找出教室：有編號的優先（1107 教室、1002 數位教室），沒有編號就取教室名稱（樂學教室）；只寫大樓或「教室另行公告」時找不到，回傳空的
+function roomsIn(loc){ const out=[], add=(raw,name)=>{ if(!out.some(x=>x.name===name)) out.push({raw,name}); };
+  String(loc||'').split(/[、，,；;\n／/]/).forEach(seg=>{ let hit=false;
+    for(const m of seg.matchAll(/(?<![A-Za-z0-9-])((?:[A-Za-z]{1,2}\d{0,2}-?)?\d{3,4}[A-Za-z]?)(?![A-Za-z0-9-])\s*([\u4e00-\u9fff]{0,8}?(?:教室|(?:室|廳)(?![\u4e00-\u9fff])))?/g)){ if(!m[2]&&/^\s*[^\s(（。.]/.test(seg.slice(m.index+m[1].length))) continue; add(m[0].trim(),`${m[1]} ${m[2]||'教室'}`); hit=true; }
+    if(!hit) seg.replace(/[(（][^)）]*[)）]/g,' ').split(/\s+/).forEach(t=>{ if(!/(教室|室|廳)$/.test(t)||/公告|通知|確認|另行|未定|待/.test(t)) return; const n=t.replace(/^.*(?:樓|館|學院|校區|中心|大學|本校|校內)/,''); if(!/^(?:普通|一般)?(?:教室|室|廳)$/.test(n)) add(n,n); }); });
+  return out; }
+const roomOf = loc => roomsIn(loc).map(x=>x.name).join('、'), sq = x => String(x||'').replace(/\s/g,'');
+const roomSame = (loc,room) => { const l=roomsIn(loc).map(x=>sq(x.name)); return String(room||'').split('、').every(p=>l.includes(sq(p))||sq(loc).includes(sq(p))); };
+// 對外公告的地點：上課地點還沒寫教室就補上核定教室；核定的教室和原本寫的不同時，改寫成核定的教室
+function placeOf(loc,room){ if(!room||roomSame(loc,room)) return loc||''; const l=roomsIn(loc), r=String(room).split('、'); if(!l.length) return [loc,room].filter(Boolean).join(' '); if(l.length===r.length) return l.reduce((t,x,i)=>t.replace(x.raw,()=>r[i]),loc); return loc.replace(l[0].raw,()=>room); }
+// 借用教室還沒完成前，申請的普通教室號碼（roomReq）和核定教室號碼（room）跟著上課地點走；承辦人改過的欄位不再動
+const roomBox = c => pickMode(c)?c.slots.map((s,i)=>({o:s,p:`slots.${i}.`,loc:slotLoc(c,i),name:slotName(c,i)})):[{o:c,p:'',loc:c.location||'',name:''}];
+function syncRoom(c){ if(c.lock||(c.steps.room||{}).done) return; roomBox(c).forEach(({o,loc})=>{ const a=roomOf(loc), old=o.roomAuto||''; ['room','roomReq'].forEach(k=>{ if((o[k]||'')===old) o[k]=a; }); o.roomAuto=a; }); }
 const onSlots = c => c.slots.map((_,i)=>i).filter(i=>!(pickMode(c)&&c.slots[i].off)); // 沒有停開的班
 const slotOf = (c,st) => pickMode(c)&&(st.slot===''||st.slot==null||!c.slots[+st.slot])?-1:+st.slot||0;
 // 所有堂次（依日期排序），每堂附班別序號與課程規劃。停開的班不算在內；all=true 時連停開的班也列出（開班前的文件用）
@@ -214,6 +227,6 @@ function copyClass(src, me, S){ // 複製舊班：只留課程設計，清掉日
   const k=['name','dept','location','target','purpose','minStudents','material','notes','formNotes','slots','fees','teachers','opts','year','slotMode','minMode','planSplit','certHours'];
   const c={}; k.forEach(x=>c[x]=JSON.parse(JSON.stringify(src[x]??'')));
   c.name=cleanName(c.name).replace(/([\(（])(\d+)([\)）])/,(m,a,n,z)=>a+(+n+1)+z);
-  c.slots.forEach(s=>{s.start='';s.dates='';s.skip='';delete s.off;delete s.room;}); c.fees.forEach(f=>f.until='');
+  c.slots.forEach(s=>{s.start='';s.dates='';s.skip='';delete s.off;delete s.room;delete s.roomReq;delete s.roomAuto;}); c.fees.forEach(f=>f.until='');
   const b=blankClass(me,S); return norm({...b, ...c, year:b.year, id:b.id, owner:me.owner||src.owner, ext:me.ext||src.ext});
 }

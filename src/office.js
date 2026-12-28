@@ -52,8 +52,10 @@ function buildDocx(m){
 }
 function bodyOf(m){ const D={font:m.font||'微軟正黑體', sz:m.sz||11, line:m.line}; let s=''; m.parts.forEach(p=>{ const x=p(D); if(x.startsWith('<w:tbl')&&s.endsWith('</w:tbl>')) s+=P('',{sz:4,line:1})(D); s+=x; }); if(s.endsWith('</w:tbl>')) s+=P('',{sz:2,line:1})(D); return s; }
 // 套用校方原表單範本 {kind:'tpl', tpl, pages:[{d:{欄位}, rows:[{}], rowKey}]}
+// 範本裡沒有 {{room}} 時，填進「教室號碼」右邊的空白格，原本的設定檔不用重做
+function roomCell(s){ if(s.includes('{{room}}')) return s; let hit=false, done=false; return s.replace(/<w:tc>[\s\S]*?<\/w:tc>/g,t=>{ const x=t.replace(/<[^>]+>/g,'').replace(/\s/g,''); if(done) return t; if(hit){ hit=false; if(!x&&t.includes('</w:r>')){ done=true; return t.replace('</w:r>','<w:t xml:space="preserve">{{room}}</w:t></w:r>'); } } if(/教室(號碼|編號|名稱)$/.test(x)) hit=true; return t; }); }
 async function buildTpl(m){
-  const fs=await unzip(b64(TPL[m.tpl])); const f=fs.find(x=>x.name==='word/document.xml'); let s=dec(f.data);
+  const fs=await unzip(b64(TPL[m.tpl])); const f=fs.find(x=>x.name==='word/document.xml'); let s=dec(f.data); if(m.tpl==='room'&&m.pages.some(p=>p.d.room)) s=roomCell(s);
   const a=s.indexOf('<w:body>')+8, z=s.lastIndexOf('<w:sectPr'); const inner=s.slice(a,z); const V=v=>X(v).replace(/\n/g,'</w:t><w:br/><w:t xml:space="preserve">');
   const pages=m.pages.map((p,i)=>{ let t=inner;
     if(p.rows){ const k=t.indexOf('{{'+(p.rowKey||'no')+'}}'), r0=t.lastIndexOf('<w:tr>',k)>t.lastIndexOf('<w:tr ',k)?t.lastIndexOf('<w:tr>',k):t.lastIndexOf('<w:tr ',k), r1=t.indexOf('</w:tr>',k)+7; const row=t.slice(r0,r1); t=t.slice(0,r0)+p.rows.map(d=>row.replace(/\{\{(\w+)\}\}/g,(q,n)=>V(d[n]??''))).join('')+t.slice(r1); }

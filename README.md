@@ -34,7 +34,7 @@
 
 1. 修改 `src/`，並在 `src/version.json` 改版本號碼、日期與更新說明（說明會顯示給組員看）。
 2. 執行 `python3 src/build.py`，產生 `release/` 裡的新檔與 `version.json`。
-3. 執行 `node tests/engine.test.js`，確認舊的計算規則沒有被改到。
+3. 執行 `node tests/engine.test.js` 與 `node tests/room.test.js`，確認舊的計算規則沒有被改到。
 4. 合併到 `main` 就是發布。組員最慢約 5 分鐘後可以查到新版。
 
 只有表單、比例或文字改變時，不需要發布新版：在程式的「系統設定」→「修改學院設定檔」另存新版，再於單位內部傳給組員匯入。
