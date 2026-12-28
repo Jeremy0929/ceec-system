@@ -45,16 +45,24 @@ function parseDateList(s, year){
 }
 // 計算規則依版本分派：每一班用自己記錄的版本（見 ver.js 的 basis）
 const ENGINES={}, eng=S=>ENGINES[(S&&S.engine)||1]||ENGINES[1];
-const nhi=(a,S)=>eng(S).nhi(a,S), slotDates=(s,c,S)=>eng(S).slotDates(s,c,S), refundRule=(c,S,d)=>eng(S).refundRule(c,S,d), refundPct=(c,S,x)=>eng(S).refundPct(c,S,x), refundAmt=(c,S,x)=>eng(S).refundAmt(c,S,x);
+const nhi=(a,S)=>eng(S).nhi(a,S), slotDates=(s,c,S)=>eng(S).slotDates(s,c,S), refundRule=(c,S,d,st)=>eng(S).refundRule(c,S,d,st), refundPct=(c,S,x)=>eng(S).refundPct(c,S,x), refundAmt=(c,S,x)=>eng(S).refundAmt(c,S,x);
 const eligibility=(c,S)=>eng(S).eligibility(c,S), calcBudget=(c,S,o,a)=>eng(S).calcBudget(c,S,o,a), lectureBatches=(c,S)=>eng(S).lectureBatches(c,S), closeCalc=(c,S)=>eng(S).closeCalc(c,S);
-// 全班所有堂次（依日期排序），每堂附時段序號與課程規劃
-function sessions(c, S){
-  return (c.slots||[]).flatMap((s,i)=>slotDates(s,c,S).dates.map((d,k)=>({d, slot:i, k, id:iso(d)+'#'+i, hours:+s.hours||0, time:s.time||'', label:s.label||'', plan:(s.plan||[])[k]||{}}))).sort((a,b)=>a.d-b.d||a.slot-b.slot);
-}
-function span(c,S){ const a=sessions(c,S); return a.length?{first:a[0].d, last:a[a.length-1].d, n:a.length}:{first:null,last:null,n:0}; }
+// 同一課程開兩班以上（pickMode）：學員只上其中一班；slotMode 為 all 時，是一班一週上兩次以上
 const pickMode = c => (c.slots||[]).length>1 && c.slotMode!=='all';
-const mySessions = (c,S,st) => sessions(c,S).filter(x=>!pickMode(c)||x.slot===(+st.slot||0));
-const classHours = (c,S) => { const all=sessions(c,S); if(!pickMode(c)) return all.reduce((s,x)=>s+x.hours,0); return Math.max(0,...c.slots.map((_,i)=>all.filter(x=>x.slot===i).reduce((s,x)=>s+x.hours,0))); };
+const planOf = (c,i) => (pickMode(c)&&!c.planSplit?c.slots[0]:c.slots[i]||{}).plan||[]; // 各班課程內容相同時，只看第一班填的
+const partDay = t => { const h=+(String(t||'').match(/^(\d{1,2})/)||[])[1]; return isNaN(h)?'':h<12?'上午':h<17?'下午':'晚間'; };
+// 班別名稱：沒有填就用星期和時間自動命名，例如「週二下午班」
+function slotName(c,i){ const s=c.slots[i]||{}; if(s.label||!pickMode(c)) return s.label||''; const f=x=>x.wd!==''&&x.wd!=null&&partDay(x.time)?`週${WD[+x.wd]}${partDay(x.time)}班`:''; const n=f(s); if(!n) return `第 ${i+1} 班`; const same=c.slots.map((x,k)=>k).filter(k=>!c.slots[k].label&&f(c.slots[k])===n); return same.length>1?n+'ABCDEFGH'[same.indexOf(i)]:n; }
+const slotLoc = (c,i) => (c.slots[i]||{}).loc||c.location||'', slotRoom = (c,i) => pickMode(c)?(c.slots[i]||{}).room||'':c.room||'';
+const onSlots = c => c.slots.map((_,i)=>i).filter(i=>!(pickMode(c)&&c.slots[i].off)); // 沒有停開的班
+const slotOf = (c,st) => pickMode(c)&&(st.slot===''||st.slot==null||!c.slots[+st.slot])?-1:+st.slot||0;
+// 所有堂次（依日期排序），每堂附班別序號與課程規劃。停開的班不算在內；all=true 時連停開的班也列出（開班前的文件用）
+function sessions(c, S, all){
+  return (c.slots||[]).flatMap((s,i)=>!all&&s.off&&pickMode(c)?[]:slotDates(s,c,S).dates.map((d,k)=>({d, slot:i, k, id:iso(d)+'#'+i, hours:+s.hours||0, time:s.time||'', label:pickMode(c)?slotName(c,i):s.label||'', plan:planOf(c,i)[k]||{}}))).sort((a,b)=>a.d-b.d||a.slot-b.slot);
+}
+function span(c,S,all){ const a=sessions(c,S,all); return a.length?{first:a[0].d, last:a[a.length-1].d, n:a.length}:{first:null,last:null,n:0}; }
+const mySessions = (c,S,st) => sessions(c,S).filter(x=>!pickMode(c)||x.slot===slotOf(c,st));
+const classHours = (c,S) => { const all=sessions(c,S,true); if(!pickMode(c)) return all.reduce((s,x)=>s+x.hours,0); return Math.max(0,...c.slots.map((_,i)=>all.filter(x=>x.slot===i).reduce((s,x)=>s+x.hours,0))); };
 function execPeriod(c,S){ const sp=span(c,S); return {a: pd(c.execStart)||sp.first, z: pd(c.execEnd)||(sp.last?addMonths(sp.last,+S.execMonths||2):null)}; }
 const closeDue = (c,S) => { const l=span(c,S).last; return l?addMonths(l,+S.closeMonths||3):null; };
 
@@ -85,6 +93,7 @@ function splitAddr(addr,zip){ let a=String(addr||'').trim(), z=String(zip||'').t
 function studentIssues(c,S,s,all){
   const E=[],W=[],F={},ask=[]; const who=s.name||s.sid||'（未填姓名）'; const bad=(k,m)=>{ E.push(m); F[m]=k; }; // F：這項錯誤可以在哪個欄位標「確認中」；ask：完成前要人確認的繳費金額
   if(!String(s.name||'').trim()) E.push('未填姓名');
+  if(pickMode(c)&&s.status!=='取消'){ const k=slotOf(c,s); if(k<0) (paidEver(s)?E:W).push('未選報名班別'); else if(c.slots[k].off&&s.status==='已繳費') E.push(`「${slotName(c,k)}」已停開，請改到其他班，或改為退費（全額）`); }
   if(s.status==='取消'||s.status==='報名') return {E,W,F,ask,who};
   const q=pendQ(s); if(q.length) W.push(`${q.join('、')}確認中`);
   if(s.sid&&all.filter(x=>x.sid===s.sid).length>1) E.push(`學號 ${s.sid} 重複`);
@@ -98,7 +107,7 @@ function studentIssues(c,S,s,all){
   feeCheck(c,s,E,W,ask);
   if(s.status==='退費'){
     if(!pd(s.refundDate)) E.push('未填退費申請日'); else {
-      const r=refundRule(c,S,s.refundDate); if(s.refundPct!==''&&s.refundPct!=null&&r&&+s.refundPct!==r.pct){ if(!s.refundWhy) E.push(`退費比例 ${s.refundPct}% 與規定不同（${r.why}），請填原因`); else W.push(`退費比例 ${s.refundPct}% 與規定不同：${s.refundWhy}`); }
+      const r=refundRule(c,S,s.refundDate,s); if(s.refundPct!==''&&s.refundPct!=null&&r&&+s.refundPct!==r.pct){ if(!s.refundWhy) E.push(`退費比例 ${s.refundPct}% 與規定不同（${r.why}），請填原因`); else W.push(`退費比例 ${s.refundPct}% 與規定不同：${s.refundWhy}`); }
       if(r&&r.warn) W.push(r.warn); if(s.payDate&&s.refundDate<s.payDate) E.push('退費日早於繳費日'); }
     if(!s.refundAcc) W.push('未填退費帳號');
   }
@@ -130,15 +139,16 @@ function validate(course, settings, early=true){
   const E=[], W=[], ME=[], MW=[]; const err=m=>E.push(m), warn=m=>W.push(m);
   const year=(+course.year||116)+1911, hol=holidayMap(settings), b=calcBudget(course,settings);
   if(!course.name) err('未填班名'); if(!course.owner) err('未填承辦人'); if(!course.ext) warn('未填承辦人分機'); if(!course.location) warn('未填上課地點'); if(!course.target) warn('未填招生對象'); if(!course.purpose) warn('未填課程大綱與目標');
-  if(!ymOK(course)) err('未選開課年月'); else { const f=span(course,settings).first; if(f&&(f.getUTCFullYear()-1911!==+course.year||f.getUTCMonth()+1!==+course.month)) err(`開課年月是 ${title({...course,name:''}).trim()}，但第一堂課在 ${roc(f)}`); }
+  if(!ymOK(course)) err('未選開課年月'); else { const f=span(course,settings,true).first; if(f&&(f.getUTCFullYear()-1911!==+course.year||f.getUTCMonth()+1!==+course.month)) err(`開課年月是 ${title({...course,name:''}).trim()}，但第一堂課在 ${roc(f)}`); }
   if(course.name&&cleanName(course.name)!==String(course.name).trim()) warn(`班名裡已有年月，系統會自動加在前面，建議班名只寫「${cleanName(course.name)}」`);
   const yr=+course.year; const txt=[course.name, course.target, course.purpose, course.notes, course.material, ...(course.fees||[]).map(f=>f.name+' '+(f.cond||''))].join('\n');
   const yrs=[...txt.matchAll(/(?<!\d)(1[0-2]\d)\s*(學年|年)/g)].map(m=>[+m[1],m[2]]); const nm0=String(course.name||'').match(/^(1[0-2]\d)(?=[^\d,，])/); if(nm0) yrs.push([+nm0[1],'']);
   yrs.forEach(([v,k])=>{ if(!(v===yr||(k==='學年'&&v===yr-1))) err(`文字中出現「${v}${k}」，與本班年度 ${yr} 不符（是否沿用舊資料？）`); });
   scanWeekdays(txt, year).forEach(m=>err('日期星期錯誤：'+m));
-  let slotHours=0; const firstDates=[], years=new Set();
+  let slotHours=0; const firstDates=[], years=new Set(), pk=pickMode(course), share=pk&&!course.planSplit, maxN=share?Math.max(...course.slots.map(s=>slotDates(s,course,settings).dates.length)):0;
+  if(pk){ const ns=course.slots.map((_,i)=>slotName(course,i)); ns.forEach((n,i)=>{ if(ns.indexOf(n)!==i) err(`有兩班都叫「${n}」，請改成不同的名稱`); }); }
   (course.slots||[]).forEach((s,i)=>{
-    const nm=(course.slots.length>1?`時段${i+1}`:'上課時段')+(s.label?`「${s.label}」`:''); const r=slotDates(s,course,settings);
+    const nm=pk?`「${slotName(course,i)}」`:(course.slots.length>1?`時段${i+1}`:'上課時段')+(s.label?`「${s.label}」`:''); const r=slotDates(s,course,settings);
     r.bad.forEach(t=>err(`${nm} 日期「${t}」看不懂，請用 3/6 或 2027-03-06 格式`));
     if(!r.manual){ const st=pd(s.start); if(!st) err(`${nm} 未填開課日`); else if(s.wd!==''&&s.wd!=null&&st.getUTCDay()!==+s.wd) err(`${nm} 開課日 ${rocW(st)} 不是星期${WD[+s.wd]}`); if(st&&hol[iso(st)]) warn(`${nm} 開課日 ${roc(st)} 是${hol[iso(st)]}，已自動順延`); }
     else { r.dates.forEach(d=>{ if(s.wd!==''&&s.wd!=null&&String(s.wd).length&&d.getUTCDay()!==+s.wd) warn(`${nm} 指定日期 ${rocW(d)} 不是星期${WD[+s.wd]}`); if(hol[iso(d)]) warn(`${nm} 指定日期 ${rocW(d)} 是${hol[iso(d)]}，請確認是否照常上課`); }); if(+s.count && r.dates.length!==+s.count) err(`${nm} 填 ${s.count} 堂，但指定了 ${r.dates.length} 個日期`); }
@@ -149,23 +159,23 @@ function validate(course, settings, early=true){
     if(tm){ const dur=(+tm[3]*60+ +tm[4]-(+tm[1]*60+ +tm[2]))/60; if(dur<=0) err(`${nm} 結束時間早於開始時間`); else if(+s.hours&&dur<+s.hours) err(`${nm} ${s.time} 只有 ${dur} 小時，每堂卻填 ${s.hours} 小時`); else if(+s.hours&&dur-+s.hours>1.5) warn(`${nm} ${s.time} 共 ${dur} 小時，每堂時數填 ${s.hours} 小時，請確認`); }
     const h=+(String(s.time||'').match(/^(\d{1,2})/)||[])[1];
     if(!isNaN(h)){ if(/下午/.test(s.label)&&(h<12||h>=18)) warn(`${nm} 名稱為下午，但時間是 ${s.time}`); if(/晚/.test(s.label)&&h<17) warn(`${nm} 名稱為晚間，但時間是 ${s.time}`); if(/上午|早/.test(s.label)&&h>=12) warn(`${nm} 名稱為上午，但時間是 ${s.time}`); }
-    const pl=(s.plan||[]).slice(0,r.dates.length), miss=r.dates.map((_,k)=>k+1).filter(k=>!(pl[k-1]&&(pl[k-1].u||pl[k-1].c)));
+    const full=planOf(course,i), pl=full.slice(0,r.dates.length), miss=r.dates.map((_,k)=>k+1).filter(k=>!(pl[k-1]&&(pl[k-1].u||pl[k-1].c)));
     if(r.dates.length&&miss.length) err(`${nm} 課程規劃第 ${miss.join('、')} 週還沒填單元`);
-    if((s.plan||[]).slice(r.dates.length).some(p=>p&&(p.u||p.c))) warn(`${nm} 課程規劃比堂數多，多出的單元不會印出`);
+    if((!share||r.dates.length===maxN)&&full.slice(r.dates.length).some(p=>p&&(p.u||p.c))) warn(`${nm} 課程規劃比堂數多，多出的單元不會印出`);
     const names=(course.teachers||[]).map(t=>t.name).filter(Boolean); if(names.length>1){ const nt=r.dates.map((_,k)=>k+1).filter(k=>!names.includes((pl[k-1]||{}).t)); if(nt.length) err(`${nm} 第 ${nt.join('、')} 週未指定授課師資`); }
   });
   if(!(course.slots||[]).length) err('尚未設定上課時段');
   const hy=new Set(Object.keys(hol).map(k=>+k.slice(0,4))); if(early) [...years].filter(y=>!hy.has(y)).forEach(y=>warn(`系統設定沒有 ${y-1911} 年的國定假日，排課不會自動跳過假日`));
   (course.teachers||[]).forEach((t,i)=>{ if(!t.name) err(`第 ${i+1} 位師資未填姓名`); if(!(+t.rate>0)) err(`師資「${t.name||i+1}」未填鐘點單價`); });
   if(slotHours&&slotHours!==b.teacherHours) err(`上課總時數 ${slotHours} 小時與鐘點費時數 ${b.teacherHours} 小時不一致`);
-  if(slotHours&&(course.teachers||[]).length>1){ const by={}; sessions(course,settings).forEach(x=>{ if(x.plan.t) by[x.plan.t]=(by[x.plan.t]||0)+x.hours; }); course.teachers.forEach(t=>{ if(t.name&&(by[t.name]||0)!==+t.hours) err(`${t.name} 課程規劃排了 ${by[t.name]||0} 小時，鐘點費填 ${t.hours} 小時`); }); }
+  if(slotHours&&(course.teachers||[]).length>1){ const by={}; sessions(course,settings,true).forEach(x=>{ if(x.plan.t) by[x.plan.t]=(by[x.plan.t]||0)+x.hours; }); course.teachers.forEach(t=>{ if(t.name&&(by[t.name]||0)!==+t.hours) err(`${t.name} 課程規劃排了 ${by[t.name]||0} 小時，鐘點費填 ${t.hours} 小時`); }); }
   const first=firstDates.sort((a,b)=>a-b)[0], dl=pd(course.deadline), now=today();
   if(!dl) err('未填報名截止日'); else { if(first&&dl>first) err(`報名截止日 ${rocW(dl)} 晚於第一堂課 ${rocW(first)}`); if(early&&dl<now) err(`報名截止日 ${rocW(dl)} 已過（是否沿用去年日期？）`); }
   const fn=(course.fees||[]).map(f=>f.name); fn.forEach((n,i)=>{ if(!n) err(`第 ${i+1} 個收費級距未填名稱`); else if(fn.indexOf(n)!==i) err(`收費級距「${n}」名稱重複`); });
   (course.fees||[]).forEach(f=>{ const e=pd(f.until); if(e){ if(dl&&e>dl) warn(`「${f.name}」優惠截止 ${roc(e)} 晚於報名截止日`); if(early&&e<now) err(`「${f.name}」優惠截止 ${rocW(e)} 已過`); if(first&&e>=first) err(`「${f.name}」優惠截止 ${roc(e)} 未早於開課日`);} if(/早鳥/.test(f.name)&&!e) err(`「${f.name}」未填優惠截止日`); if(!(+f.price>0)) err(`收費「${f.name}」單價未填`); });
   if(b.heads===0) err('預估人數合計為 0');
   if(b.business<0) err(`業務費為負數（${nf(b.business)} 元），收入不足以支應支出`);
-  const min=+course.minStudents; if(!min) warn('未填最低開班人數'); else { const lo=calcBudget(course,settings,min); if(lo.business<0) warn(`以最低開班人數 ${min} 人、最低優惠價計算，業務費為 ${nf(lo.business)} 元（不足），開班門檻可能偏低`); }
+  const min=+course.minStudents; if(!min) warn('未填最低開班人數'); else { const each=pk&&course.minMode!=='all', lo=calcBudget(course,settings,each?min*course.slots.length:min); if(lo.business<0) warn(`以${each?`每班最低開班人數 ${min} 人（${course.slots.length} 班共 ${min*course.slots.length} 人）`:`最低開班人數 ${min} 人`}、最低優惠價計算，業務費為 ${nf(lo.business)} 元（不足），開班門檻可能偏低`); }
   ((course.opts||{}).custom||[]).forEach(x=>{ if(x.name&&!(+x.amount)) warn(`選用項目「${x.name}」金額為 0`); if(!x.name&&+x.amount) err('有選用項目未填名稱'); });
   const o=course.opts||{}; if(o.split&&o.split.on&&!course.dept) err('勾選系所拆帳，但未填開設系所');
   if(o.split&&o.split.on){ const u=b.get('unit'); if(u.dept>u.amount) err(`拆給開設系所 ${nf(u.dept)} 元，超過開班單位費用 ${nf(u.amount)} 元`); if(u.dept===0) err(`開設系所的分配${o.split.mode==='fixed'?'金額':'比例'}未填`); }
@@ -176,13 +186,14 @@ function validate(course, settings, early=true){
 // ---- 班級資料模型 ----
 function blankClass(me={},S=sysS()){ const y=today().getUTCFullYear()-1911+(today().getUTCMonth()>=9?1:0); return norm({id:'k'+Date.now()+Math.random().toString(36).slice(2,6), month:'', name:'', owner:me.owner||'', ext:me.ext||'', year:y, location:S.location||'', review:{members:+S.reviewers||''}},S); }
 const GRPS=[['行政支援','行政支援單位','admin'],['主辦','執行單位','host']]; // 工作酬勞費的兩個類別：[資料代號, 顯示名稱, 經費項目裡的金額欄位]
-const FMT=4; // 班級資料的格式版本（3：加入組長與院長審議、教師簡歷、規劃費與系所分配的計算方式；4：修改後經費可逐項修改與新增項目）
+const FMT=5; // 班級資料的格式版本（3：加入組長與院長審議、教師簡歷、規劃費與系所分配的計算方式；4：修改後經費可逐項修改與新增項目；5：同一課程開兩班以上，各班有自己的地點、教室，也可以單獨停開）
 const sysS=()=>typeof APP==='undefined'?DEFAULT_SETTINGS:APP.S;
 function norm(c,S=sysS()){
   const d=(k,v)=>{ if(c[k]==null) c[k]=v; };
   if((+c.v||1)<3&&c.steps&&c.steps.review&&c.steps.review.done) c.noLead=true; // 舊資料已經送過審查小組，不追溯新增的組長與院長審議
+  if((+c.v||1)<5&&(c.slots||[]).length>1&&c.slotMode!=='all') c.planSplit=c.slots.slice(1).some(s=>(s.plan||[]).some(p=>p&&(p.u||p.c))); // 舊資料每個時段各填一份課程規劃，照原樣保留
   c.kind='企推班務資料'; c.v=FMT;
-  ['name','owner','ext','dept','location','room','target','purpose','deadline','material','notes','execStart','execEnd','planCode','lectureBatches','opened','slotMode'].forEach(k=>d(k,''));
+  ['name','owner','ext','dept','location','room','target','purpose','deadline','material','notes','execStart','execEnd','planCode','lectureBatches','opened','slotMode','minMode'].forEach(k=>d(k,'')); d('planSplit',false);
   d('minStudents',+S.minStudents||''); d('formNotes',S.formNotes||''); d('certHours','total');
   if(!c.slots||!c.slots.length) c.slots=[{label:'', wd:'', start:'', count:12, hours:3, time:'18:30-21:30', skip:'', dates:''}];
   c.slots.forEach((s,i)=>{ s.plan=s.plan||(i===0&&c.topics?String(c.topics).split('\n').filter(l=>l.trim()).map(u=>({u,c:'',t:''})):[]); });
@@ -200,9 +211,9 @@ function norm(c,S=sysS()){
   c.steps=c.steps||{}; c.outputs=c.outputs||{}; c.files=c.files||{}; return c;
 }
 function copyClass(src, me, S){ // 複製舊班：只留課程設計，清掉日期、學員與進度
-  const k=['name','dept','location','target','purpose','minStudents','material','notes','formNotes','slots','fees','teachers','opts','year','slotMode','certHours'];
+  const k=['name','dept','location','target','purpose','minStudents','material','notes','formNotes','slots','fees','teachers','opts','year','slotMode','minMode','planSplit','certHours'];
   const c={}; k.forEach(x=>c[x]=JSON.parse(JSON.stringify(src[x]??'')));
   c.name=cleanName(c.name).replace(/([\(（])(\d+)([\)）])/,(m,a,n,z)=>a+(+n+1)+z);
-  c.slots.forEach(s=>{s.start='';s.dates='';s.skip='';}); c.fees.forEach(f=>f.until='');
+  c.slots.forEach(s=>{s.start='';s.dates='';s.skip='';delete s.off;delete s.room;}); c.fees.forEach(f=>f.until='');
   const b=blankClass(me,S); return norm({...b, ...c, year:b.year, id:b.id, owner:me.owner||src.owner, ext:me.ext||src.ext});
 }

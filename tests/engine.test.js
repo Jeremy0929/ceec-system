@@ -60,4 +60,13 @@ const m4 = act({ adjDesc: { fund: '第一行\n第二行' } });
 assert.deepEqual([plain(m4.get('fund').desc), m4.get('fund').man], [['第一行', '第二行'], false]);
 assert.deepEqual(plain(amounts(box.calcBudget(Object.assign(c2({}), { adj: { unit: 1 }, incAdj: { f0: { qty: 1 } }, adjAdd: [{ id: 'c', name: 'x', amount: 9 }] }), S2))), plain(amounts(box.calcBudget(c2({}), S2))), '預估經費不受影響');
 assert.equal(box.closeCalc(Object.assign(c2({}), { adjAdd: [{ id: 'c', name: '場地費', amount: 1000 }], actual: { add_c: 800 } }), S2).run.find(i => i.key === 'add_c').act, 800, '新增項目可填實支');
+// 同一課程一週開兩班：退費看學員自己那一班的上課日，停開的那一班全額退還，鐘點只算有開的班
+const slot = (wd, start, time) => ({ wd, start, time, count: 6, hours: 3, skip: '', dates: '', label: '', plan: [] });
+const twin = off => box.norm({ ...plain(c), v: 5, slots: [slot(2, '2027-03-02', '14:00-17:00'), { ...slot(3, '2027-03-03', '18:30-21:30'), ...(off ? { off: true } : {}) }],
+  teachers: [{ name: '甲', rate: 1000, hours: 36 }], students: [...Array(6)].map((_, i) => ({ ...student('學費', 3000, '已繳費'), slot: i % 2 })) }, S2);
+const t2 = twin(), pct = (d, k) => box.ENGINES[2].refundRule(t2, S2, d, { slot: k }).pct;
+assert.deepEqual([pct('2027-03-02', 0), pct('2027-03-02', 1), pct('2027-03-03', 1)], [50, 90, 50], '各班從自己的開課日起算');
+assert.equal(box.ENGINES[2].refundRule(twin(true), S2, '2027-03-20', { slot: 1 }).pct, 100, '停開的那一班全額退還');
+assert.deepEqual([box.sessions(t2, S2).length, box.sessions(twin(true), S2).length, box.sessions(twin(true), S2, true).length], [12, 6, 12]);
+assert.deepEqual([box.calcBudget(t2, S2, null, true), box.calcBudget(twin(true), S2, null, true)].map(b => b.teacherHours), [36, 18], '修改後經費的鐘點時數');
 console.log('計算規則第 2 版：通過');

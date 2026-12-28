@@ -2,9 +2,17 @@
 // 發布後不要修改這個檔案。和第 1 版的差別：
 // 1. 開班規劃費、拆給開設系所的金額，都可以選「按收入比例」或「固定金額」。
 // 2. 修改後經費（actual）的每個項目都可以人工改金額、改說明，也可以新增收入、退費或支出項目。業務費沒有人工改時，自動補平收支。
+// 3. 同一課程開兩班以上時：退費依學員自己那一班的上課日期計算，停開的那一班全額退還；修改後經費的鐘點時數只算有開的班。
 // 其餘（退費、排課、鐘點費、合格名單）沿用第 1 版。沒有用到新功能時，兩版算出來的金額相同。
 ENGINES[2]=(()=>{
-  const {nhi,refundPct,refundAmt}=ENGINES[1];
+  const {nhi}=ENGINES[1];
+  function refundRule(c,S,dateStr,st){
+    if(c.opened==='停開'||!st||!pickMode(c)) return ENGINES[1].refundRule(c,S,dateStr);
+    const k=slotOf(c,st); if(k<0) return null; if(c.slots[k].off) return {pct:100, why:`「${slotName(c,k)}」停開，無息全額退還`};
+    return ENGINES[1].refundRule({...c,slots:[c.slots[k]]},S,dateStr);
+  }
+  const refundPct = (c,S,s) => s.refundPct!==''&&s.refundPct!=null ? +s.refundPct : ((refundRule(c,S,s.refundDate,s)||{}).pct??0);
+  const refundAmt = (c,S,s) => s.status==='退費' ? Math.round((+s.amount||0)*refundPct(c,S,s)/100) : 0;
   // ---- 經費 ----
   function calcBudget(course, settings, override, actual){
     let fees = (course.fees||[]).map(f=>({...f, price:+f.price||0, qty:+f.qty||0}));
@@ -23,6 +31,7 @@ ENGINES[2]=(()=>{
     const income = gross-refundTotal+extra.reduce((s,x)=>s+x.sub,0), headsAll = fees.reduce((s,f)=>s+f.qty,0), heads = headsAll-refunds.reduce((s,r)=>s+r.n,0)-extra.reduce((s,x)=>s+(x.kind==='quit'?x.qty:0),0);
     const o = course.opts||{}; const items=[]; const R=settings.nhiRate; const J=actual?course.adj||{}:{}, raw={}, adj=(k,v)=>{ raw[k]=v; return J[k]===''||J[k]==null?v:+J[k]; }, set=(k,v,n)=>v===raw[k]?null:`修改後核列 ${nf(v)} 元（${n} ${nf(raw[k])} 元）`; // raw：系統算的金額；set：人工修改後的說明
     const ts=(course.teachers||[]).map(t=>({...t, rate:+t.rate||0, hours:+t.hours||0}));
+    if(actual&&pickMode(course)&&course.slots.some(s=>s.off)){ const on=sessions(course,settings); ts.forEach(t=>t.hours=on.filter(x=>ts.length===1||x.plan.t===t.name).reduce((s,x)=>s+x.hours,0)); }
     const lec = adj('lecture',ts.reduce((s,t)=>s+t.rate*t.hours,0)), lecN = nhi(lec, settings), lecT=set('lecture',lec,'依課程規劃計算為');
     items.push({key:'lecture', name:'講座鐘點費', base:lec, nhi:lecN, amount: lec+lecN, desc:[...(lecT?[lecT]:ts.map(t=>`${t.name?t.name+(t.title||'')+'：':''}${nf(t.rate)} 元/時 x ${t.hours} 時 = ${nf(t.rate*t.hours)} 元`)), `二代健保機關負擔費用：${nf(lec)} 元 x ${R}% ≒ ${nf(lecN)} 元`]});
     if(o.print&&o.print.on){ const per=+o.print.per||0, a=adj('print',per*heads); items.push({key:'print', name:'印刷費', base:a, amount:a, desc:[TX('budget.print'), set('print',a,'依人數計算為')||`${nf(per)} 元/人 x ${heads} 人 = ${nf(per*heads)} 元`]}); }
@@ -50,5 +59,5 @@ ENGINES[2]=(()=>{
     return {fees, refunds, extra, autoIncome, gross, refundTotal, income, headsAll, heads, items, get:k=>items.find(i=>i.key===k), total, diff:income-total, splitAuto:raw.split, business: biz, teacherHours: ts.reduce((s,t)=>s+t.hours,0)};
   }
   function closeCalc(c,S){ const b=calcBudget(c,S,null,true); const run=b.items.filter(i=>!['unit','fund'].includes(i.key)).map(i=>({...i,act:c.actual[i.key]===''||c.actual[i.key]==null?null:+c.actual[i.key]})); const used=run.reduce((s,i)=>s+(i.act||0),0), unit=b.get('unit').amount, fund=b.get('fund').amount; return {b,run,used,unit,fund,out:used+unit+fund,left:b.income-used-unit-fund, keep:Math.round((b.income-used-unit-fund)*(+S.leftPct||0)/100),missing:run.filter(i=>i.act==null&&i.amount)}; }
-  return {...ENGINES[1],calcBudget,closeCalc};
+  return {...ENGINES[1],refundRule,refundPct,refundAmt,calcBudget,closeCalc};
 })();
