@@ -1,0 +1,14 @@
+# 校內資料一律不可進這個公開儲存庫
+*設定檔*.json
+_企推系統設定*.json
+班級資料*.json
+*.docx
+*.doc
+*.xlsx
+*.xls
+*.pdf
+*.zip
+*.png
+*.jpg
+*.jpeg
+__pycache__/
